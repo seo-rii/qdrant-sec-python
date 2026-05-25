@@ -31,9 +31,11 @@ pip install "grpcio-tools==1.62.0"  # as of 1.63.0 grpc complaining that our min
 pip install "mypy-protobuf==3.3.0"  # ^3.3.0
 
 cd "$QDRANT_PATH"
-git clone --sparse --filter=blob:none --depth=1 git@github.com:qdrant/qdrant.git
+QDRANT_REPO="${QDRANT_REPO:-https://github.com/seo-rii/qdrant-sec.git}"
+QDRANT_BRANCH="${QDRANT_BRANCH:-sec}"
+git clone --sparse --filter=blob:none --depth=1 --branch "$QDRANT_BRANCH" "$QDRANT_REPO"
 
-cd qdrant
+cd "$(basename "$QDRANT_REPO" .git)"
 git sparse-checkout add lib/api/src/grpc/proto
 PROTO_DIR="$(pwd)/lib/api/src/grpc/proto"
 

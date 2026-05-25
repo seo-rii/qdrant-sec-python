@@ -1,4 +1,5 @@
 import importlib.metadata
+import json
 import logging
 import math
 import platform
@@ -2021,6 +2022,7 @@ class QdrantRemote(QdrantBase):
         sharding_method: types.ShardingMethod | None = None,
         strict_mode_config: types.StrictModeConfig | None = None,
         metadata: types.Payload | None = None,
+        encryption_config: types.CollectionEncryptionConfig | Mapping[str, Any] | str | None = None,
         **kwargs: Any,
     ) -> bool:
         if self._prefer_grpc:
@@ -2072,6 +2074,11 @@ class QdrantRemote(QdrantBase):
                 sharding_method=sharding_method,
                 strict_mode_config=strict_mode_config,
                 metadata=metadata,
+                encryption_json=(
+                    RestToGrpc.convert_collection_encryption_config_json(encryption_config)
+                    if encryption_config is not None
+                    else None
+                ),
             )
             return self.grpc_collections.Create(create_collection, timeout=self._timeout).result
 
@@ -2087,6 +2094,9 @@ class QdrantRemote(QdrantBase):
         if isinstance(quantization_config, grpc.QuantizationConfig):
             quantization_config = GrpcToRest.convert_quantization_config(quantization_config)
 
+        if isinstance(encryption_config, str):
+            encryption_config = json.loads(encryption_config)
+
         create_collection_request = models.CreateCollection(
             vectors=vectors_config,
             shard_number=shard_number,
@@ -2101,6 +2111,7 @@ class QdrantRemote(QdrantBase):
             sharding_method=sharding_method,
             strict_mode_config=strict_mode_config,
             metadata=metadata,
+            encryption=encryption_config,
         )
 
         result: bool | None = self.http.collections_api.create_collection(

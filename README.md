@@ -9,21 +9,22 @@
 </p>
 
 <p align="center">
-    <b>Python Client library for the <a href="https://github.com/qdrant/qdrant">Qdrant</a> vector search engine.</b>
+    <b>Python client library for <a href="https://github.com/seo-rii/qdrant-sec">qdrant-sec</a>, the encrypted Qdrant fork.</b>
 </p>
 
 
 <p align=center>
-    <a href="https://pypi.org/project/qdrant-client/"><img src="https://badge.fury.io/py/qdrant-client.svg" alt="PyPI version" height="18"></a>
+    <a href="https://pypi.org/project/qdrant-sec-python/"><img src="https://badge.fury.io/py/qdrant-sec-python.svg" alt="PyPI version" height="18"></a>
     <a href="https://api.qdrant.tech/"><img src="https://img.shields.io/badge/Docs-OpenAPI%203.0-success" alt="OpenAPI Docs"></a>
     <a href="https://github.com/qdrant/qdrant-client/blob/master/LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-success" alt="Apache 2.0 License"></a>
     <a href="https://qdrant.to/discord"><img src="https://img.shields.io/badge/Discord-Qdrant-5865F2.svg?logo=discord" alt="Discord"></a>
     <a href="https://qdrant.to/roadmap"><img src="https://img.shields.io/badge/Roadmap-2025-bc1439.svg" alt="Roadmap 2025"></a>
 </p>
 
-# Python Qdrant Client
+# qdrant-sec Python Client
 
-Client library and SDK for the [Qdrant](https://github.com/qdrant/qdrant) vector search engine.
+Client library and SDK for [qdrant-sec](https://github.com/seo-rii/qdrant-sec), the encrypted Qdrant fork.
+It is a drop-in fork of `qdrant-client`; the Python import path remains `qdrant_client`.
 
 Library contains type definitions for all Qdrant API and allows to make both Sync and Async requests.
 
@@ -35,7 +36,7 @@ See [QuickStart](https://qdrant.tech/documentation/quick-start/#create-collectio
 ## Installation
 
 ```
-pip install qdrant-client
+pip install qdrant-sec-python
 ```
 
 ## Features
@@ -43,6 +44,7 @@ pip install qdrant-client
 - Type hints for all API methods
 - Local mode - use same API without running server
 - REST and gRPC support
+- qdrant-sec collection encryption config, encrypted payload read selectors, and CKKS encrypted query envelopes
 - Minimal dependencies
 - Extensive Test Coverage
 

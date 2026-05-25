@@ -783,6 +783,7 @@ class QdrantLocal(QdrantBase):
         vectors_config: types.VectorParams | Mapping[str, types.VectorParams] | None = None,
         sparse_vectors_config: Mapping[str, types.SparseVectorParams] | None = None,
         metadata: types.Payload | None = None,
+        encryption_config: types.CollectionEncryptionConfig | None = None,
         **kwargs: Any,
     ) -> bool:
         if self.closed:
@@ -799,6 +800,7 @@ class QdrantLocal(QdrantBase):
                 vectors=vectors_config or {},
                 sparse_vectors=sparse_vectors_config,
                 metadata=deepcopy(metadata),
+                encryption=encryption_config,
             ),
             location=collection_path,
             force_disable_check_same_thread=self.force_disable_check_same_thread,

@@ -37,15 +37,17 @@ cd "$PROJECT_ROOT"
 poetry install
 
 cd "$QDRANT_PATH"
-git clone --sparse --filter=blob:none --depth=1 git@github.com:qdrant/qdrant.git
+QDRANT_REPO="${QDRANT_REPO:-https://github.com/seo-rii/qdrant-sec.git}"
+QDRANT_BRANCH="${QDRANT_BRANCH:-sec}"
+git clone --sparse --filter=blob:none --depth=1 --branch "$QDRANT_BRANCH" "$QDRANT_REPO"
 
-cd qdrant
+cd "$(basename "$QDRANT_REPO" .git)"
 git sparse-checkout add docs/redoc/master
 
 OPENAPI_PATH="$(pwd)/docs/redoc/master/openapi.json"
 
 if [ ! -f "$OPENAPI_PATH" ]; then
-  echo "Failed to get OpenAPI spec from Qdrant"
+  echo "Failed to get OpenAPI spec from qdrant-sec"
   exit 1
 fi
 

@@ -134,6 +134,25 @@ message MultiDenseVector {
   repeated DenseVector vectors = 1;
 }
 
+message CkksEncryptedQueryVector {
+  uint32 version = 1;
+  string scheme = 2;
+  string security_profile = 3;
+  string context_digest = 4;
+  uint64 slots = 5;
+  string ciphertext = 6;
+  string ciphertext_sha256 = 7;
+  string collection_id = 8;
+  string vector_name = 9;
+  string key_id = 10;
+  string rk_id = 11;
+  uint64 rk_epoch = 12;
+  string signature_alg = 13;
+  string signature_key_id = 14;
+  string signature_b64 = 15;
+  string query_nonce = 16;
+}
+
 // Vector type to be used in queries.
 // Ids will be substituted with their corresponding vectors from the collection.
 message VectorInput {
@@ -145,6 +164,7 @@ message VectorInput {
     Document document = 5;
     Image image = 6;
     InferenceObject object = 7;
+    CkksEncryptedQueryVector ckks_encrypted_query = 8;
   }
 }
 
@@ -362,12 +382,24 @@ message PayloadExcludeSelector {
   repeated string fields = 1;
 }
 
+message PayloadEncryptedSelector {
+  enum EncryptedPayloadReadMode {
+    ENCRYPTED_PAYLOAD_RAW = 0;
+    ENCRYPTED_PAYLOAD_REDACTED = 1;
+    ENCRYPTED_PAYLOAD_DECRYPTED = 2;
+  }
+
+  // How encrypted payload markers should be returned.
+  EncryptedPayloadReadMode mode = 1;
+}
+
 message WithPayloadSelector {
   oneof selector_options {
     // If `true` - return all payload, if `false` - none
     bool enable = 1;
     PayloadIncludeSelector include = 2;
     PayloadExcludeSelector exclude = 3;
+    PayloadEncryptedSelector encrypted = 4;
   }
 }
 
@@ -417,11 +449,11 @@ message QuantizationSearchParams {
 
   // Oversampling factor for quantization.
   //
-  // Defines how many extra vectors should be pre-selected using quantized index,
+  // Defines how many extra vectors should be preselected using quantized index,
   // and then re-scored using original vectors.
   //
   // For example, if `oversampling` is 2.4 and `limit` is 100,
-  // then 240 vectors will be pre-selected using quantized index,
+  // then 240 vectors will be preselected using quantized index,
   // and then top-100 will be returned after re-scoring.
   optional double oversampling = 3;
 }
@@ -493,6 +525,7 @@ message SearchPoints {
   // Specify in which shards to look for the points, if not specified - look in all shards
   optional ShardKeySelector shard_key_selector = 14;
   optional SparseIndices sparse_indices = 15;
+  optional CkksEncryptedQueryVector ckks_encrypted_query = 16;
 }
 
 message SearchBatchPoints {
@@ -548,6 +581,7 @@ message SearchPointGroups {
   // Specify in which shards to look for the points, if not specified - look in all shards
   optional ShardKeySelector shard_key_selector = 15;
   optional SparseIndices sparse_indices = 16;
+  optional CkksEncryptedQueryVector ckks_encrypted_query = 17;
 }
 
 enum Direction {

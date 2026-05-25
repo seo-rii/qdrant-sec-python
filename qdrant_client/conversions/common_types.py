@@ -50,6 +50,7 @@ VectorsConfigDiff: TypeAlias = rest.VectorsConfigDiff | grpc.VectorsConfigDiff
 QuantizationConfigDiff: TypeAlias = rest.QuantizationConfigDiff | grpc.QuantizationConfigDiff
 OptimizersConfigDiff: TypeAlias = rest.OptimizersConfigDiff | grpc.OptimizersConfigDiff
 CollectionParamsDiff: TypeAlias = rest.CollectionParamsDiff | grpc.CollectionParamsDiff
+CollectionEncryptionConfig: TypeAlias = rest.CollectionEncryptionConfig
 WalConfigDiff: TypeAlias = rest.WalConfigDiff | grpc.WalConfigDiff
 QuantizationConfig: TypeAlias = rest.QuantizationConfig | grpc.QuantizationConfig
 PointId: TypeAlias = int | str | UUID | grpc.PointId
@@ -101,6 +102,7 @@ Prefetch: TypeAlias = rest.Prefetch
 Document: TypeAlias = rest.Document
 Image: TypeAlias = rest.Image
 InferenceObject: TypeAlias = rest.InferenceObject
+CkksEncryptedQueryVector: TypeAlias = rest.CkksEncryptedQueryVector
 StrictModeConfig: TypeAlias = rest.StrictModeConfig
 UpdateMode: TypeAlias = rest.UpdateMode
 

@@ -345,6 +345,10 @@ class CollectionParams(BaseModel):
     sparse_vectors: Optional[Dict[str, "SparseVectorParams"]] = Field(
         default=None, description="Configuration of the sparse vector storage"
     )
+    encryption: Optional["CollectionEncryptionConfig"] = Field(
+        default=None,
+        description="Capability-oriented collection encryption rules. Secret key material is never stored here.",
+    )
 
 
 class CollectionParamsDiff(BaseModel, extra="forbid"):
@@ -363,6 +367,59 @@ class CollectionParamsDiff(BaseModel, extra="forbid"):
         default=None,
         description="If true - point&#x27;s payload will not be stored in memory. It will be read from the disk every time it is requested. This setting saves RAM by (slightly) increasing the response time. Note: those payload values that are involved in filtering and are indexed - remain in RAM.",
     )
+
+
+class CryptoMigrationState(str, Enum):
+    def __str__(self) -> str:
+        return str(self.value)
+
+    DISABLED = "disabled"
+    ENCRYPTING = "encrypting"
+    ACTIVE = "active"
+    ROTATING = "rotating"
+    DECRYPTING = "decrypting"
+
+
+class EncryptionSelectorPayloadPaths(BaseModel, extra="forbid"):
+    kind: Literal["payload_paths"] = Field("payload_paths", description="")
+    paths: List[str] = Field(..., description="Payload dot paths selected for encryption.")
+
+
+class EncryptionSelectorVectorNames(BaseModel, extra="forbid"):
+    kind: Literal["vector_names"] = Field("vector_names", description="")
+    names: List[str] = Field(..., description="Vector names selected for encrypted sidecar storage.")
+
+
+class EncryptionSelectorMetadataKeys(BaseModel, extra="forbid"):
+    kind: Literal["metadata_keys"] = Field("metadata_keys", description="")
+    keys: List[str] = Field(..., description="Payload metadata keys selected for encrypted metadata handling.")
+
+
+EncryptionSelector = Union[
+    EncryptionSelectorPayloadPaths,
+    EncryptionSelectorVectorNames,
+    EncryptionSelectorMetadataKeys,
+]
+
+
+class EncryptionRuleRef(BaseModel, extra="forbid"):
+    id: str = Field(..., description="Rule identifier.")
+    selector: "EncryptionSelector" = Field(..., description="Payload, metadata, or vector selector.")
+    instance: str = Field(..., description="Runtime crypto provider instance id.")
+    binding: Optional[str] = Field(default=None, description="Provider binding contract.")
+
+
+class CollectionEncryptionConfig(BaseModel, extra="forbid"):
+    version: int = Field(..., description="Collection encryption config version.")
+    key_id: Optional[str] = Field(
+        default=None, description="Public key id recorded in encryption envelopes."
+    )
+    crypto_schema_version: Optional[int] = Field(default=1, description="Crypto schema version.")
+    encryption_epoch: Optional[int] = Field(default=0, description="Active resource-key epoch.")
+    migration_state: Optional["CryptoMigrationState"] = Field(
+        default=CryptoMigrationState.ACTIVE, description="Collection crypto migration state."
+    )
+    rules: List["EncryptionRuleRef"] = Field(..., description="Collection encryption rules.")
 
 
 class CollectionSnapshotTelemetry(BaseModel):
@@ -563,6 +620,10 @@ class CreateCollection(BaseModel, extra="forbid"):
         default=None,
         description="Arbitrary JSON metadata for the collection This can be used to store application-specific information such as creation time, migration data, inference model info, etc.",
     )
+    encryption: Optional["CollectionEncryptionConfig"] = Field(
+        default=None,
+        description="Capability-oriented collection encryption rules. Secret key material is never stored here.",
+    )
 
 
 class CreateFieldIndex(BaseModel, extra="forbid"):
@@ -705,6 +766,52 @@ class DeleteVectors(BaseModel, extra="forbid"):
 
 class DeleteVectorsOperation(BaseModel, extra="forbid"):
     delete_vectors: "DeleteVectors" = Field(..., description="")
+
+
+class CkksEncryptedQuerySignature(BaseModel, extra="forbid"):
+    alg: str = Field(..., description="Signature algorithm.")
+    key_id: str = Field(..., description="Signature verifier key id.")
+    sig: str = Field(..., description="Base64url-no-padding signature.")
+
+
+class CkksEncryptedQueryVectorEnvelope(BaseModel, extra="forbid"):
+    version: int = Field(..., description="CKKS encrypted query envelope version.")
+    scheme: str = Field(..., description="Encrypted vector scheme.")
+    security_profile: str = Field(..., description="CKKS security profile.")
+    collection_id: str = Field(..., description="Stable collection crypto identity.")
+    vector_name: str = Field(..., description="Encrypted vector name.")
+    key_id: str = Field(..., description="Provider key id.")
+    rk_id: str = Field(..., description="Resource-key id.")
+    rk_epoch: int = Field(..., description="Resource-key epoch.")
+    query_nonce: str = Field(..., description="Base64url-no-padding query nonce.")
+    context_digest: str = Field(..., description="Base64url-no-padding OpenFHE context digest.")
+    slots: int = Field(..., description="CKKS slot count.")
+    ciphertext_sha256: str = Field(..., description="Base64url-no-padding SHA-256 digest.")
+    ciphertext: str = Field(..., description="Base64url-no-padding CKKS ciphertext.")
+    signature: "CkksEncryptedQuerySignature" = Field(..., description="Envelope signature.")
+
+
+class CkksEncryptedQueryVector(BaseModel, extra="forbid"):
+    envelope: "CkksEncryptedQueryVectorEnvelope" = Field(
+        ..., description="CKKS encrypted query envelope.", alias="$qdrant_sec_ckks_query"
+    )
+
+    def __init__(self, **data: Any) -> None:
+        if "envelope" in data and "$qdrant_sec_ckks_query" not in data:
+            data["$qdrant_sec_ckks_query"] = data.pop("envelope")
+        super().__init__(**data)
+
+
+class NamedCkksEncryptedQueryVector(BaseModel, extra="forbid"):
+    name: Optional[str] = Field(default=None, description="Vector name.")
+    envelope: "CkksEncryptedQueryVectorEnvelope" = Field(
+        ..., description="CKKS encrypted query envelope.", alias="$qdrant_sec_ckks_query"
+    )
+
+    def __init__(self, **data: Any) -> None:
+        if "envelope" in data and "$qdrant_sec_ckks_query" not in data:
+            data["$qdrant_sec_ckks_query"] = data.pop("envelope")
+        super().__init__(**data)
 
 
 class Direction(str, Enum):
@@ -2113,6 +2220,21 @@ class PayloadSelectorExclude(BaseModel, extra="forbid"):
 
 class PayloadSelectorInclude(BaseModel, extra="forbid"):
     include: List[str] = Field(..., description="Only include this payload keys")
+
+
+class EncryptedPayloadReadMode(str, Enum):
+    def __str__(self) -> str:
+        return str(self.value)
+
+    RAW = "raw"
+    REDACTED = "redacted"
+    DECRYPTED = "decrypted"
+
+
+class PayloadEncryptedReadPolicy(BaseModel, extra="forbid"):
+    encrypted_payload: "EncryptedPayloadReadMode" = Field(
+        ..., description="How encrypted payload markers should be returned."
+    )
 
 
 class PayloadStorageTypeOneOf(BaseModel):
@@ -3930,6 +4052,7 @@ MaxOptimizationThreads = Union[
 ]
 NamedVectorStruct = Union[
     List[StrictFloat],
+    NamedCkksEncryptedQueryVector,
     NamedVector,
     NamedSparseVector,
 ]
@@ -3958,6 +4081,7 @@ PayloadSchemaParams = Union[
 PayloadSelector = Union[
     PayloadSelectorInclude,
     PayloadSelectorExclude,
+    PayloadEncryptedReadPolicy,
 ]
 PayloadStorageType = Union[
     PayloadStorageTypeOneOf,
@@ -4143,6 +4267,7 @@ VectorInput = Union[
     ExtendedPointId,
     Document,
     Image,
+    CkksEncryptedQueryVector,
     InferenceObject,
 ]
 VectorStruct = Union[
