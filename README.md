@@ -44,9 +44,53 @@ pip install qdrant-sec-python
 - Type hints for all API methods
 - Local mode - use same API without running server
 - REST and gRPC support
-- qdrant-sec collection encryption config, encrypted payload read selectors, and CKKS encrypted query envelopes
+- qdrant-sec collection encryption config, crypto manifests, migrations, audited encrypted payload export, runtime resource-key administration, and CKKS encrypted query envelopes
+- Optional zero-trust CKKS helpers for OpenFHE encrypted client queries
 - Minimal dependencies
 - Extensive Test Coverage
+
+## qdrant-sec zero-trust CKKS queries
+
+The base package does not require OpenFHE. For zero-trust encrypted vector queries, install the OpenFHE Python wrapper in the environment that creates query ciphertexts:
+
+```bash
+pip install openfhe
+```
+
+Then configure the helper with the same serialized OpenFHE public material that qdrant-sec uses for the vector provider:
+
+```python
+from qdrant_client.crypto import (
+    CkksEncryptedQueryConfig,
+    CkksPublicMaterial,
+    OpenFheCkksQueryEncryptor,
+    build_ckks_encrypted_query_vector,
+)
+
+material = CkksPublicMaterial(
+    crypto_context=serialized_openfhe_context,
+    public_key=serialized_openfhe_public_key,
+)
+config = CkksEncryptedQueryConfig(
+    collection_id=manifest.stable_crypto_id,
+    vector_name="embedding",
+    key_id="tenant-a:vector",
+    rk_id="tenant-a/vector-v1",
+    rk_epoch=1,
+    context_digest=material.context_digest_b64url,
+    slots=8192,
+    signature_key_id="tenant-a/query-signing-v1",
+)
+encryptor = OpenFheCkksQueryEncryptor(crypto_context=crypto_context, public_key=public_key)
+query_vector = build_ckks_encrypted_query_vector(
+    [0.12, 0.34, 0.56],
+    config=config,
+    encryptor=encryptor,
+    signer=query_signing_key,
+)
+```
+
+`signer` can be any object with `sign(message: bytes) -> bytes` or a callable returning a 64-byte Ed25519 signature. If your OpenFHE build exposes a different ciphertext serialization hook, pass `serializer=...` to `OpenFheCkksQueryEncryptor`.
 
 ## Local mode
 
