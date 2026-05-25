@@ -1,6 +1,7 @@
 import json
 
 from qdrant_client import grpc, models
+from qdrant_client._pydantic_compat import to_dict
 from qdrant_client.conversions.conversion import GrpcToRest, RestToGrpc
 
 
@@ -69,3 +70,46 @@ def test_ckks_encrypted_query_vector_round_trips_grpc():
 
     assert grpc_query.WhichOneof("variant") == "ckks_encrypted_query"
     assert GrpcToRest.convert_vector_input(grpc_query) == query
+
+
+def test_crypto_migration_plan_uses_from_alias():
+    plan = models.CryptoMigrationPlan(
+        from_=models.CryptoMigrationState.DISABLED,
+        to=models.CryptoMigrationState.ACTIVE,
+        target_epoch=3,
+        active_rk_id="tenant-a/vector-v3",
+    )
+
+    encoded = to_dict(plan, by_alias=True, exclude_none=True)
+
+    assert encoded["from"] == "disabled"
+    assert "from_" not in encoded
+
+
+def test_ckks_ciphertext_hnsw_index_serializes_server_shape():
+    index = models.IndexesOneOf2(
+        type="ckks_ciphertext_hnsw",
+        options=models.CkksCiphertextHnswOptions(
+            vector_name="embedding",
+            hnsw_config=models.HnswConfig(
+                m=16,
+                ef_construct=100,
+                full_scan_threshold=10000,
+            ),
+        ),
+    )
+
+    encoded = to_dict(index, by_alias=True, exclude_none=True)
+
+    assert encoded == {
+        "type": "ckks_ciphertext_hnsw",
+        "options": {
+            "vector_name": "embedding",
+            "hnsw_config": {
+                "m": 16,
+                "ef_construct": 100,
+                "full_scan_threshold": 10000,
+                "max_indexing_threads": 0,
+            },
+        },
+    }

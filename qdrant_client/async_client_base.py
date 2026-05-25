@@ -227,6 +227,11 @@ class AsyncQdrantBase:
     async def get_collection(self, collection_name: str, **kwargs: Any) -> types.CollectionInfo:
         raise NotImplementedError()
 
+    async def get_collection_crypto_manifest(
+        self, collection_name: str, **kwargs: Any
+    ) -> types.CollectionCryptoManifestResponse:
+        raise NotImplementedError()
+
     async def collection_exists(self, collection_name: str, **kwargs: Any) -> bool:
         raise NotImplementedError()
 
@@ -280,6 +285,56 @@ class AsyncQdrantBase:
     async def delete_payload_index(
         self, collection_name: str, field_name: str, **kwargs: Any
     ) -> types.UpdateResult:
+        raise NotImplementedError()
+
+    async def apply_crypto_migration_plan(
+        self,
+        collection_name: str,
+        plan: types.CryptoMigrationPlan,
+        **kwargs: Any,
+    ) -> bool:
+        raise NotImplementedError()
+
+    async def run_payloads_for_crypto_migration(
+        self,
+        collection_name: str,
+        active_rk_id: str,
+        **kwargs: Any,
+    ) -> types.RunPayloadCryptoMigrationResponse:
+        raise NotImplementedError()
+
+    async def export_payload_points(
+        self,
+        collection_name: str,
+        encrypted_payload: types.EncryptedPayloadReadMode,
+        **kwargs: Any,
+    ) -> tuple[list[types.Record], types.PointId | None]:
+        raise NotImplementedError()
+
+    async def generate_runtime_resource_key(
+        self,
+        material: str,
+        wrapped_by: str,
+        rk_epoch: int,
+        scope: str,
+        **kwargs: Any,
+    ) -> types.RuntimeResourceKeyGenerateResponse:
+        raise NotImplementedError()
+
+    async def rewrap_runtime_resource_keys(
+        self,
+        old_wrapped_by: str,
+        new_wrapped_by: str,
+        **kwargs: Any,
+    ) -> types.RuntimeResourceKeyRewrapResponse:
+        raise NotImplementedError()
+
+    async def retire_runtime_resource_keys(
+        self,
+        materials: list[str],
+        target_state: str = "disabled",
+        **kwargs: Any,
+    ) -> types.RuntimeResourceKeyRetireResponse:
         raise NotImplementedError()
 
     async def list_snapshots(

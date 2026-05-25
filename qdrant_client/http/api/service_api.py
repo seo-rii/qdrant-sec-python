@@ -103,6 +103,63 @@ class _ServiceApi:
             params=query_params,
         )
 
+    def _build_for_generate_runtime_resource_key(
+        self,
+        runtime_resource_key_generate_request: m.RuntimeResourceKeyGenerateRequest = None,
+    ):
+        """
+        Generate qdrant-sec runtime resource-key material patch
+        """
+        headers = {}
+        body = jsonable_encoder(runtime_resource_key_generate_request)
+        if "Content-Type" not in headers:
+            headers["Content-Type"] = "application/json"
+        return self.api_client.request(
+            type_=m.InlineResponse20030,
+            method="POST",
+            url="/crypto/resource-keys/generate",
+            headers=headers if headers else None,
+            content=body,
+        )
+
+    def _build_for_rewrap_runtime_resource_keys(
+        self,
+        runtime_resource_key_rewrap_request: m.RuntimeResourceKeyRewrapRequest = None,
+    ):
+        """
+        Rewrap qdrant-sec runtime resource-key material patches
+        """
+        headers = {}
+        body = jsonable_encoder(runtime_resource_key_rewrap_request)
+        if "Content-Type" not in headers:
+            headers["Content-Type"] = "application/json"
+        return self.api_client.request(
+            type_=m.InlineResponse20031,
+            method="POST",
+            url="/crypto/resource-keys/rewrap",
+            headers=headers if headers else None,
+            content=body,
+        )
+
+    def _build_for_retire_runtime_resource_keys(
+        self,
+        runtime_resource_key_retire_request: m.RuntimeResourceKeyRetireRequest = None,
+    ):
+        """
+        Retire qdrant-sec runtime resource-key material patches
+        """
+        headers = {}
+        body = jsonable_encoder(runtime_resource_key_retire_request)
+        if "Content-Type" not in headers:
+            headers["Content-Type"] = "application/json"
+        return self.api_client.request(
+            type_=m.InlineResponse20032,
+            method="POST",
+            url="/crypto/resource-keys/retire",
+            headers=headers if headers else None,
+            content=body,
+        )
+
     def _build_for_readyz(
         self,
     ):
@@ -188,6 +245,39 @@ class AsyncServiceApi(_ServiceApi):
             timeout=timeout,
         )
 
+    async def generate_runtime_resource_key(
+        self,
+        runtime_resource_key_generate_request: m.RuntimeResourceKeyGenerateRequest = None,
+    ) -> m.InlineResponse20030:
+        """
+        Generate qdrant-sec runtime resource-key material patch
+        """
+        return await self._build_for_generate_runtime_resource_key(
+            runtime_resource_key_generate_request=runtime_resource_key_generate_request,
+        )
+
+    async def rewrap_runtime_resource_keys(
+        self,
+        runtime_resource_key_rewrap_request: m.RuntimeResourceKeyRewrapRequest = None,
+    ) -> m.InlineResponse20031:
+        """
+        Rewrap qdrant-sec runtime resource-key material patches
+        """
+        return await self._build_for_rewrap_runtime_resource_keys(
+            runtime_resource_key_rewrap_request=runtime_resource_key_rewrap_request,
+        )
+
+    async def retire_runtime_resource_keys(
+        self,
+        runtime_resource_key_retire_request: m.RuntimeResourceKeyRetireRequest = None,
+    ) -> m.InlineResponse20032:
+        """
+        Retire qdrant-sec runtime resource-key material patches
+        """
+        return await self._build_for_retire_runtime_resource_keys(
+            runtime_resource_key_retire_request=runtime_resource_key_retire_request,
+        )
+
     async def readyz(
         self,
     ) -> str:
@@ -248,6 +338,39 @@ class SyncServiceApi(_ServiceApi):
         return self._build_for_metrics(
             anonymize=anonymize,
             timeout=timeout,
+        )
+
+    def generate_runtime_resource_key(
+        self,
+        runtime_resource_key_generate_request: m.RuntimeResourceKeyGenerateRequest = None,
+    ) -> m.InlineResponse20030:
+        """
+        Generate qdrant-sec runtime resource-key material patch
+        """
+        return self._build_for_generate_runtime_resource_key(
+            runtime_resource_key_generate_request=runtime_resource_key_generate_request,
+        )
+
+    def rewrap_runtime_resource_keys(
+        self,
+        runtime_resource_key_rewrap_request: m.RuntimeResourceKeyRewrapRequest = None,
+    ) -> m.InlineResponse20031:
+        """
+        Rewrap qdrant-sec runtime resource-key material patches
+        """
+        return self._build_for_rewrap_runtime_resource_keys(
+            runtime_resource_key_rewrap_request=runtime_resource_key_rewrap_request,
+        )
+
+    def retire_runtime_resource_keys(
+        self,
+        runtime_resource_key_retire_request: m.RuntimeResourceKeyRetireRequest = None,
+    ) -> m.InlineResponse20032:
+        """
+        Retire qdrant-sec runtime resource-key material patches
+        """
+        return self._build_for_retire_runtime_resource_keys(
+            runtime_resource_key_retire_request=runtime_resource_key_retire_request,
         )
 
     def readyz(

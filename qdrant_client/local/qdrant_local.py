@@ -723,6 +723,14 @@ class QdrantLocal(QdrantBase):
         collection = self._get_collection(collection_name)
         return collection.info()
 
+    def get_collection_crypto_manifest(
+        self, collection_name: str, **kwargs: Any
+    ) -> types.CollectionCryptoManifestResponse:
+        raise NotImplementedError(
+            "qdrant-sec crypto manifests are not supported in local Qdrant. "
+            "Please use server Qdrant if you need qdrant-sec crypto administration."
+        )
+
     def collection_exists(self, collection_name: str, **kwargs: Any) -> bool:
         try:
             self._get_collection(collection_name)
@@ -928,6 +936,71 @@ class QdrantLocal(QdrantBase):
             stacklevel=5,
         )
         return self._default_update_result()
+
+    def apply_crypto_migration_plan(
+        self,
+        collection_name: str,
+        plan: types.CryptoMigrationPlan,
+        **kwargs: Any,
+    ) -> bool:
+        raise NotImplementedError(
+            "qdrant-sec crypto migration is not supported in local Qdrant. "
+            "Please use server Qdrant if you need qdrant-sec crypto administration."
+        )
+
+    def run_payloads_for_crypto_migration(
+        self,
+        collection_name: str,
+        active_rk_id: str,
+        **kwargs: Any,
+    ) -> types.RunPayloadCryptoMigrationResponse:
+        raise NotImplementedError(
+            "qdrant-sec payload crypto migration is not supported in local Qdrant. "
+            "Please use server Qdrant if you need qdrant-sec crypto administration."
+        )
+
+    def export_payload_points(
+        self,
+        collection_name: str,
+        encrypted_payload: types.EncryptedPayloadReadMode,
+        **kwargs: Any,
+    ) -> tuple[list[types.Record], types.PointId | None]:
+        raise NotImplementedError(
+            "qdrant-sec audited payload export is not supported in local Qdrant. "
+            "Please use server Qdrant if you need qdrant-sec crypto administration."
+        )
+
+    def generate_runtime_resource_key(
+        self,
+        material: str,
+        wrapped_by: str,
+        rk_epoch: int,
+        scope: str,
+        **kwargs: Any,
+    ) -> types.RuntimeResourceKeyGenerateResponse:
+        raise NotImplementedError(
+            "qdrant-sec runtime resource-key administration is not supported in local Qdrant."
+        )
+
+    def rewrap_runtime_resource_keys(
+        self,
+        old_wrapped_by: str,
+        new_wrapped_by: str,
+        **kwargs: Any,
+    ) -> types.RuntimeResourceKeyRewrapResponse:
+        raise NotImplementedError(
+            "qdrant-sec runtime resource-key administration is not supported in local Qdrant."
+        )
+
+    def retire_runtime_resource_keys(
+        self,
+        materials: list[str],
+        target_state: str = "disabled",
+        **kwargs: Any,
+    ) -> types.RuntimeResourceKeyRetireResponse:
+        raise NotImplementedError(
+            "qdrant-sec runtime resource-key administration is not supported in local Qdrant."
+        )
 
     def list_snapshots(
         self, collection_name: str, **kwargs: Any

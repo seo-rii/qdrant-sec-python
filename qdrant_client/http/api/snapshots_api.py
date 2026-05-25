@@ -213,6 +213,7 @@ class _SnapshotsApi:
     def _build_for_get_full_snapshot(
         self,
         snapshot_name: str,
+        encrypted_payload: m.SnapshotEncryptedPayloadExportMode = None,
     ):
         """
         Download specified snapshot of the whole storage as a file
@@ -221,6 +222,10 @@ class _SnapshotsApi:
             "snapshot_name": str(snapshot_name),
         }
 
+        query_params = {}
+        if encrypted_payload is not None:
+            query_params["encrypted_payload"] = str(encrypted_payload)
+
         headers = {}
         return self.api_client.request(
             type_=file,
@@ -228,6 +233,7 @@ class _SnapshotsApi:
             url="/snapshots/{snapshot_name}",
             headers=headers if headers else None,
             path_params=path_params,
+            params=query_params,
         )
 
     def _build_for_get_shard_snapshot(
@@ -235,6 +241,7 @@ class _SnapshotsApi:
         collection_name: str,
         shard_id: int,
         snapshot_name: str,
+        encrypted_payload: m.SnapshotEncryptedPayloadExportMode = None,
     ):
         """
         Download specified snapshot of a shard from a collection as a file
@@ -245,6 +252,10 @@ class _SnapshotsApi:
             "snapshot_name": str(snapshot_name),
         }
 
+        query_params = {}
+        if encrypted_payload is not None:
+            query_params["encrypted_payload"] = str(encrypted_payload)
+
         headers = {}
         return self.api_client.request(
             type_=file,
@@ -252,12 +263,14 @@ class _SnapshotsApi:
             url="/collections/{collection_name}/shards/{shard_id}/snapshots/{snapshot_name}",
             headers=headers if headers else None,
             path_params=path_params,
+            params=query_params,
         )
 
     def _build_for_get_snapshot(
         self,
         collection_name: str,
         snapshot_name: str,
+        encrypted_payload: m.SnapshotEncryptedPayloadExportMode = None,
     ):
         """
         Download specified snapshot from a collection as a file
@@ -267,6 +280,10 @@ class _SnapshotsApi:
             "snapshot_name": str(snapshot_name),
         }
 
+        query_params = {}
+        if encrypted_payload is not None:
+            query_params["encrypted_payload"] = str(encrypted_payload)
+
         headers = {}
         return self.api_client.request(
             type_=file,
@@ -274,6 +291,7 @@ class _SnapshotsApi:
             url="/collections/{collection_name}/snapshots/{snapshot_name}",
             headers=headers if headers else None,
             path_params=path_params,
+            params=query_params,
         )
 
     def _build_for_list_full_snapshots(
@@ -482,6 +500,7 @@ class _SnapshotsApi:
         self,
         collection_name: str,
         shard_id: int,
+        encrypted_payload: m.SnapshotEncryptedPayloadExportMode = None,
     ):
         """
         Stream the current state of a shard as a snapshot file
@@ -491,6 +510,10 @@ class _SnapshotsApi:
             "shard_id": str(shard_id),
         }
 
+        query_params = {}
+        if encrypted_payload is not None:
+            query_params["encrypted_payload"] = str(encrypted_payload)
+
         headers = {}
         return self.api_client.request(
             type_=file,
@@ -498,6 +521,7 @@ class _SnapshotsApi:
             url="/collections/{collection_name}/shards/{shard_id}/snapshot",
             headers=headers if headers else None,
             path_params=path_params,
+            params=query_params,
         )
 
 
@@ -589,12 +613,14 @@ class AsyncSnapshotsApi(_SnapshotsApi):
     async def get_full_snapshot(
         self,
         snapshot_name: str,
+        encrypted_payload: m.SnapshotEncryptedPayloadExportMode = None,
     ) -> file:
         """
         Download specified snapshot of the whole storage as a file
         """
         return await self._build_for_get_full_snapshot(
             snapshot_name=snapshot_name,
+            encrypted_payload=encrypted_payload,
         )
 
     async def get_shard_snapshot(
@@ -602,6 +628,7 @@ class AsyncSnapshotsApi(_SnapshotsApi):
         collection_name: str,
         shard_id: int,
         snapshot_name: str,
+        encrypted_payload: m.SnapshotEncryptedPayloadExportMode = None,
     ) -> file:
         """
         Download specified snapshot of a shard from a collection as a file
@@ -610,12 +637,14 @@ class AsyncSnapshotsApi(_SnapshotsApi):
             collection_name=collection_name,
             shard_id=shard_id,
             snapshot_name=snapshot_name,
+            encrypted_payload=encrypted_payload,
         )
 
     async def get_snapshot(
         self,
         collection_name: str,
         snapshot_name: str,
+        encrypted_payload: m.SnapshotEncryptedPayloadExportMode = None,
     ) -> file:
         """
         Download specified snapshot from a collection as a file
@@ -623,6 +652,7 @@ class AsyncSnapshotsApi(_SnapshotsApi):
         return await self._build_for_get_snapshot(
             collection_name=collection_name,
             snapshot_name=snapshot_name,
+            encrypted_payload=encrypted_payload,
         )
 
     async def list_full_snapshots(
@@ -733,6 +763,7 @@ class AsyncSnapshotsApi(_SnapshotsApi):
         self,
         collection_name: str,
         shard_id: int,
+        encrypted_payload: m.SnapshotEncryptedPayloadExportMode = None,
     ) -> file:
         """
         Stream the current state of a shard as a snapshot file
@@ -740,6 +771,7 @@ class AsyncSnapshotsApi(_SnapshotsApi):
         return await self._build_for_stream_shard_snapshot(
             collection_name=collection_name,
             shard_id=shard_id,
+            encrypted_payload=encrypted_payload,
         )
 
 
@@ -831,12 +863,14 @@ class SyncSnapshotsApi(_SnapshotsApi):
     def get_full_snapshot(
         self,
         snapshot_name: str,
+        encrypted_payload: m.SnapshotEncryptedPayloadExportMode = None,
     ) -> file:
         """
         Download specified snapshot of the whole storage as a file
         """
         return self._build_for_get_full_snapshot(
             snapshot_name=snapshot_name,
+            encrypted_payload=encrypted_payload,
         )
 
     def get_shard_snapshot(
@@ -844,6 +878,7 @@ class SyncSnapshotsApi(_SnapshotsApi):
         collection_name: str,
         shard_id: int,
         snapshot_name: str,
+        encrypted_payload: m.SnapshotEncryptedPayloadExportMode = None,
     ) -> file:
         """
         Download specified snapshot of a shard from a collection as a file
@@ -852,12 +887,14 @@ class SyncSnapshotsApi(_SnapshotsApi):
             collection_name=collection_name,
             shard_id=shard_id,
             snapshot_name=snapshot_name,
+            encrypted_payload=encrypted_payload,
         )
 
     def get_snapshot(
         self,
         collection_name: str,
         snapshot_name: str,
+        encrypted_payload: m.SnapshotEncryptedPayloadExportMode = None,
     ) -> file:
         """
         Download specified snapshot from a collection as a file
@@ -865,6 +902,7 @@ class SyncSnapshotsApi(_SnapshotsApi):
         return self._build_for_get_snapshot(
             collection_name=collection_name,
             snapshot_name=snapshot_name,
+            encrypted_payload=encrypted_payload,
         )
 
     def list_full_snapshots(
@@ -975,6 +1013,7 @@ class SyncSnapshotsApi(_SnapshotsApi):
         self,
         collection_name: str,
         shard_id: int,
+        encrypted_payload: m.SnapshotEncryptedPayloadExportMode = None,
     ) -> file:
         """
         Stream the current state of a shard as a snapshot file
@@ -982,4 +1021,5 @@ class SyncSnapshotsApi(_SnapshotsApi):
         return self._build_for_stream_shard_snapshot(
             collection_name=collection_name,
             shard_id=shard_id,
+            encrypted_payload=encrypted_payload,
         )

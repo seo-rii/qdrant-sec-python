@@ -1529,6 +1529,15 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
         assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
         return await self._client.get_collection(collection_name=collection_name, **kwargs)
 
+    async def get_collection_crypto_manifest(
+        self, collection_name: str, **kwargs: Any
+    ) -> types.CollectionCryptoManifestResponse:
+        """Get qdrant-sec crypto manifest for a collection."""
+        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
+        return await self._client.get_collection_crypto_manifest(
+            collection_name=collection_name, **kwargs
+        )
+
     async def collection_exists(self, collection_name: str, **kwargs: Any) -> bool:
         """Check whether collection already exists
 
@@ -2029,6 +2038,120 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
             wait=wait,
             ordering=ordering,
             timeout=timeout,
+            **kwargs,
+        )
+
+    async def apply_crypto_migration_plan(
+        self,
+        collection_name: str,
+        plan: types.CryptoMigrationPlan,
+        timeout: int | None = None,
+        **kwargs: Any,
+    ) -> bool:
+        """Apply a qdrant-sec collection crypto migration plan."""
+        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
+        return await self._client.apply_crypto_migration_plan(
+            collection_name=collection_name,
+            plan=plan,
+            timeout=timeout,
+            **kwargs,
+        )
+
+    async def run_payloads_for_crypto_migration(
+        self,
+        collection_name: str,
+        active_rk_id: str,
+        retired_rk_id: str | None = None,
+        dry_run: bool = False,
+        timeout: int | None = None,
+        **kwargs: Any,
+    ) -> types.RunPayloadCryptoMigrationResponse:
+        """Run qdrant-sec payload crypto migration for a collection."""
+        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
+        return await self._client.run_payloads_for_crypto_migration(
+            collection_name=collection_name,
+            active_rk_id=active_rk_id,
+            retired_rk_id=retired_rk_id,
+            dry_run=dry_run,
+            timeout=timeout,
+            **kwargs,
+        )
+
+    async def export_payload_points(
+        self,
+        collection_name: str,
+        encrypted_payload: types.EncryptedPayloadReadMode,
+        scroll_filter: types.Filter | None = None,
+        limit: int = 10,
+        order_by: types.OrderBy | None = None,
+        offset: types.PointId | None = None,
+        consistency: types.ReadConsistency | None = None,
+        timeout: int | None = None,
+        shard_key_selector: types.ShardKeySelector | None = None,
+        **kwargs: Any,
+    ) -> tuple[list[types.Record], types.PointId | None]:
+        """Export points through qdrant-sec audited payload export."""
+        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
+        return await self._client.export_payload_points(
+            collection_name=collection_name,
+            encrypted_payload=encrypted_payload,
+            scroll_filter=scroll_filter,
+            limit=limit,
+            order_by=order_by,
+            offset=offset,
+            consistency=consistency,
+            timeout=timeout,
+            shard_key_selector=shard_key_selector,
+            **kwargs,
+        )
+
+    async def generate_runtime_resource_key(
+        self,
+        material: str,
+        wrapped_by: str,
+        rk_epoch: int,
+        scope: str,
+        dry_run: bool = False,
+        **kwargs: Any,
+    ) -> types.RuntimeResourceKeyGenerateResponse:
+        """Generate a qdrant-sec runtime resource key."""
+        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
+        return await self._client.generate_runtime_resource_key(
+            material=material,
+            wrapped_by=wrapped_by,
+            rk_epoch=rk_epoch,
+            scope=scope,
+            dry_run=dry_run,
+            **kwargs,
+        )
+
+    async def rewrap_runtime_resource_keys(
+        self,
+        old_wrapped_by: str,
+        new_wrapped_by: str,
+        dry_run: bool = False,
+        **kwargs: Any,
+    ) -> types.RuntimeResourceKeyRewrapResponse:
+        """Rewrap qdrant-sec runtime resource keys."""
+        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
+        return await self._client.rewrap_runtime_resource_keys(
+            old_wrapped_by=old_wrapped_by,
+            new_wrapped_by=new_wrapped_by,
+            dry_run=dry_run,
+            **kwargs,
+        )
+
+    async def retire_runtime_resource_keys(
+        self,
+        materials: list[str],
+        target_state: str = "disabled",
+        **kwargs: Any,
+    ) -> types.RuntimeResourceKeyRetireResponse:
+        """Retire qdrant-sec runtime resource keys."""
+        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
+        return await self._client.retire_runtime_resource_keys(
+            materials=materials,
+            target_state=target_state,
             **kwargs,
         )
 

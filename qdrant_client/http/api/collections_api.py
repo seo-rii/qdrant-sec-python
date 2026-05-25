@@ -149,6 +149,26 @@ class _CollectionsApi:
             path_params=path_params,
         )
 
+    def _build_for_get_collection_crypto_manifest(
+        self,
+        collection_name: str,
+    ):
+        """
+        Get qdrant-sec crypto manifest for a collection
+        """
+        path_params = {
+            "collection_name": str(collection_name),
+        }
+
+        headers = {}
+        return self.api_client.request(
+            type_=m.InlineResponse20028,
+            method="GET",
+            url="/collections/{collection_name}/crypto/manifest",
+            headers=headers if headers else None,
+            path_params=path_params,
+        )
+
     def _build_for_get_collections(
         self,
     ):
@@ -223,6 +243,68 @@ class _CollectionsApi:
             content=body,
         )
 
+    def _build_for_apply_crypto_migration_plan(
+        self,
+        collection_name: str,
+        timeout: int = None,
+        crypto_migration_plan: m.CryptoMigrationPlan = None,
+    ):
+        """
+        Apply qdrant-sec collection crypto migration plan
+        """
+        path_params = {
+            "collection_name": str(collection_name),
+        }
+
+        query_params = {}
+        if timeout is not None:
+            query_params["timeout"] = str(timeout)
+
+        headers = {}
+        body = jsonable_encoder(crypto_migration_plan)
+        if "Content-Type" not in headers:
+            headers["Content-Type"] = "application/json"
+        return self.api_client.request(
+            type_=m.InlineResponse2001,
+            method="POST",
+            url="/collections/{collection_name}/crypto/migration/plan",
+            headers=headers if headers else None,
+            path_params=path_params,
+            params=query_params,
+            content=body,
+        )
+
+    def _build_for_run_payloads_for_crypto_migration(
+        self,
+        collection_name: str,
+        timeout: int = None,
+        run_payload_crypto_migration: m.RunPayloadCryptoMigration = None,
+    ):
+        """
+        Run qdrant-sec payload rewrite for collection crypto migration
+        """
+        path_params = {
+            "collection_name": str(collection_name),
+        }
+
+        query_params = {}
+        if timeout is not None:
+            query_params["timeout"] = str(timeout)
+
+        headers = {}
+        body = jsonable_encoder(run_payload_crypto_migration)
+        if "Content-Type" not in headers:
+            headers["Content-Type"] = "application/json"
+        return self.api_client.request(
+            type_=m.InlineResponse20029,
+            method="POST",
+            url="/collections/{collection_name}/crypto/migration/run-payloads",
+            headers=headers if headers else None,
+            path_params=path_params,
+            params=query_params,
+            content=body,
+        )
+
 
 class AsyncCollectionsApi(_CollectionsApi):
     async def collection_exists(
@@ -275,6 +357,17 @@ class AsyncCollectionsApi(_CollectionsApi):
             collection_name=collection_name,
         )
 
+    async def get_collection_crypto_manifest(
+        self,
+        collection_name: str,
+    ) -> m.InlineResponse20028:
+        """
+        Get qdrant-sec crypto manifest for a collection
+        """
+        return await self._build_for_get_collection_crypto_manifest(
+            collection_name=collection_name,
+        )
+
     async def get_collections(
         self,
     ) -> m.InlineResponse2005:
@@ -311,6 +404,36 @@ class AsyncCollectionsApi(_CollectionsApi):
             collection_name=collection_name,
             timeout=timeout,
             update_collection=update_collection,
+        )
+
+    async def apply_crypto_migration_plan(
+        self,
+        collection_name: str,
+        timeout: int = None,
+        crypto_migration_plan: m.CryptoMigrationPlan = None,
+    ) -> m.InlineResponse2001:
+        """
+        Apply qdrant-sec collection crypto migration plan
+        """
+        return await self._build_for_apply_crypto_migration_plan(
+            collection_name=collection_name,
+            timeout=timeout,
+            crypto_migration_plan=crypto_migration_plan,
+        )
+
+    async def run_payloads_for_crypto_migration(
+        self,
+        collection_name: str,
+        timeout: int = None,
+        run_payload_crypto_migration: m.RunPayloadCryptoMigration = None,
+    ) -> m.InlineResponse20029:
+        """
+        Run qdrant-sec payload rewrite for collection crypto migration
+        """
+        return await self._build_for_run_payloads_for_crypto_migration(
+            collection_name=collection_name,
+            timeout=timeout,
+            run_payload_crypto_migration=run_payload_crypto_migration,
         )
 
 
@@ -365,6 +488,17 @@ class SyncCollectionsApi(_CollectionsApi):
             collection_name=collection_name,
         )
 
+    def get_collection_crypto_manifest(
+        self,
+        collection_name: str,
+    ) -> m.InlineResponse20028:
+        """
+        Get qdrant-sec crypto manifest for a collection
+        """
+        return self._build_for_get_collection_crypto_manifest(
+            collection_name=collection_name,
+        )
+
     def get_collections(
         self,
     ) -> m.InlineResponse2005:
@@ -401,4 +535,34 @@ class SyncCollectionsApi(_CollectionsApi):
             collection_name=collection_name,
             timeout=timeout,
             update_collection=update_collection,
+        )
+
+    def apply_crypto_migration_plan(
+        self,
+        collection_name: str,
+        timeout: int = None,
+        crypto_migration_plan: m.CryptoMigrationPlan = None,
+    ) -> m.InlineResponse2001:
+        """
+        Apply qdrant-sec collection crypto migration plan
+        """
+        return self._build_for_apply_crypto_migration_plan(
+            collection_name=collection_name,
+            timeout=timeout,
+            crypto_migration_plan=crypto_migration_plan,
+        )
+
+    def run_payloads_for_crypto_migration(
+        self,
+        collection_name: str,
+        timeout: int = None,
+        run_payload_crypto_migration: m.RunPayloadCryptoMigration = None,
+    ) -> m.InlineResponse20029:
+        """
+        Run qdrant-sec payload rewrite for collection crypto migration
+        """
+        return self._build_for_run_payloads_for_crypto_migration(
+            collection_name=collection_name,
+            timeout=timeout,
+            run_payload_crypto_migration=run_payload_crypto_migration,
         )
