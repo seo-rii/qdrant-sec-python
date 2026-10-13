@@ -13,6 +13,15 @@ from qdrant_client.crypto.ckks import (
     ckks_context_digest,
     sha256_b64url_nopad,
 )
+from qdrant_client.crypto.payload import (
+    CLIENT_PAYLOAD_KDF_DOMAIN,
+    CLIENT_PAYLOAD_MARKER,
+    ClientPayloadConfig,
+    build_client_payload_envelope,
+    client_payload_blind_index_token,
+    client_payload_signature_message,
+    verify_client_payload_envelope,
+)
 
 __all__ = [
     "CKKS_SCHEME",
@@ -28,4 +37,11 @@ __all__ = [
     "ckks_client_query_signature_message",
     "ckks_context_digest",
     "sha256_b64url_nopad",
+    "CLIENT_PAYLOAD_KDF_DOMAIN",
+    "CLIENT_PAYLOAD_MARKER",
+    "ClientPayloadConfig",
+    "build_client_payload_envelope",
+    "client_payload_blind_index_token",
+    "client_payload_signature_message",
+    "verify_client_payload_envelope",
 ]

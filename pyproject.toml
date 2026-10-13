@@ -29,6 +29,7 @@ numpy = [
 pydantic = ">=1.10.8,!=2.0.*,!=2.1.*,!=2.2.0"  # can't use poetry ">=1.10.8,<2.0 || >=2.2.1" since pip is complaining
 grpcio = { version = ">=1.41.0", allow-prereleases = true }
 protobuf = ">=3.20.0"
+cryptography = { version = ">=41", optional = true }
 urllib3 = ">=1.26.14,<3"
 portalocker = ">=2.7.0,<4.0"
 fastembed = [
@@ -54,6 +55,7 @@ mypy = "^1.0.0"
 types-protobuf = "^4.21.0.5"
 
 [tool.poetry.extras]
+crypto = ["cryptography"]
 fastembed = ["fastembed"]
 fastembed-gpu = ["fastembed-gpu"]
 
