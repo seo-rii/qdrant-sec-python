@@ -135,6 +135,11 @@ class QdrantLocal(QdrantBase):
                         # from rest.CreateCollection
                         config_json.pop(key, None)
                     config = rest_models.CreateCollection(**config_json)
+                    if config.encryption is not None:
+                        raise NotImplementedError(
+                            "qdrant-sec collection encryption is not supported in local Qdrant. "
+                            "Use a qdrant-sec server for encrypted collections."
+                        )
                     collection_path = self._collection_path(collection_name)
                     collection = LocalCollection(
                         config,
@@ -859,7 +864,7 @@ class QdrantLocal(QdrantBase):
         vectors_config: types.VectorParams | Mapping[str, types.VectorParams] | None = None,
         sparse_vectors_config: Mapping[str, types.SparseVectorParams] | None = None,
         metadata: types.Payload | None = None,
-        encryption_config: types.CollectionEncryptionConfig | None = None,
+        encryption_config: types.CollectionEncryptionConfig | Mapping[str, Any] | str | None = None,
         # accepted for signature parity with the remote client and ignored: memory placement
         # is meaningless in local mode
         payload: types.PayloadStorageParams | None = None,
@@ -868,6 +873,11 @@ class QdrantLocal(QdrantBase):
         if self.closed:
             raise RuntimeError("QdrantLocal instance is closed. Please create a new instance.")
 
+        if encryption_config is not None:
+            raise NotImplementedError(
+                "qdrant-sec collection encryption is not supported in local Qdrant. "
+                "Use a qdrant-sec server for encrypted collections."
+            )
         if collection_name in self.collections:
             raise ValueError(f"Collection {collection_name} already exists")
         collection_path = self._collection_path(collection_name)
@@ -879,7 +889,6 @@ class QdrantLocal(QdrantBase):
                 vectors=vectors_config or {},
                 sparse_vectors=sparse_vectors_config,
                 metadata=deepcopy(metadata),
-                encryption=encryption_config,
             ),
             location=collection_path,
             force_disable_check_same_thread=self.force_disable_check_same_thread,
