@@ -89,8 +89,13 @@ def build_client_payload_envelope(
         ]
     value = {CLIENT_PAYLOAD_MARKER: envelope}
     message = client_payload_signature_message(value)
-    sign = getattr(signer, "sign", signer)
-    signature = sign(message)
+    sign = getattr(signer, "sign", None)
+    if sign is not None:
+        signature = sign(message)
+    elif callable(signer):
+        signature = signer(message)
+    else:
+        raise TypeError("signer must be callable or expose sign(message)")
     if not isinstance(signature, bytes) or len(signature) != 64:
         raise ValueError("Ed25519 payload signatures must be 64 bytes")
     envelope["signature"]["sig"] = b64url_nopad_encode(signature)
@@ -208,7 +213,7 @@ def _validate_epoch(value: int) -> None:
         raise ValueError("rk_epoch must be a positive uint64")
 
 
-def _decode_fixed(value: str, size: int) -> bytes:
+def _decode_fixed(value: Any, size: int) -> bytes:
     if not isinstance(value, str) or len(value) != (size * 8 + 5) // 6:
         raise ValueError("invalid encoded field length")
     decoded = b64url_nopad_decode(value)

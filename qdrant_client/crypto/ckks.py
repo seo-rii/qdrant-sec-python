@@ -245,7 +245,7 @@ class OpenFheCkksQueryEncryptor:
         serialize_to_string = getattr(openfhe, "SerializeToString", None)
         if serialize_to_string is not None:
             serde_mode = getattr(openfhe, "BINARY", None)
-            attempts = [((ciphertext,), {})]
+            attempts: list[tuple[tuple[Any, ...], dict[str, Any]]] = [((ciphertext,), {})]
             if serde_mode is not None:
                 attempts.insert(0, ((ciphertext, serde_mode), {}))
             return _coerce_bytes(
@@ -420,7 +420,9 @@ def _sign_query(signer: QuerySigner | Callable[[bytes], bytes], message: bytes) 
     sign = getattr(signer, "sign", None)
     if sign is not None:
         return _coerce_bytes(sign(message), "query signature")
-    return _coerce_bytes(signer(message), "query signature")
+    if callable(signer):
+        return _coerce_bytes(signer(message), "query signature")
+    raise TypeError("signer must be callable or expose sign(message)")
 
 
 def _call_first_supported(
