@@ -466,7 +466,7 @@ class _PointsApi:
         if "Content-Type" not in headers:
             headers["Content-Type"] = "application/json"
         return self.api_client.request(
-            type_=m.InlineResponse20018,
+            type_=m.PayloadExportResponse,
             method="POST",
             url="/collections/{collection_name}/points/export",
             headers=headers if headers else None,
@@ -792,7 +792,7 @@ class AsyncPointsApi(_PointsApi):
         consistency: m.ReadConsistency = None,
         timeout: int = None,
         scroll_request: m.ScrollRequest = None,
-    ) -> m.InlineResponse20018:
+    ) -> m.PayloadExportResponse:
         """
         qdrant-sec audited payload export with an explicit encrypted payload read policy
         """
@@ -1067,7 +1067,7 @@ class SyncPointsApi(_PointsApi):
         consistency: m.ReadConsistency = None,
         timeout: int = None,
         scroll_request: m.ScrollRequest = None,
-    ) -> m.InlineResponse20018:
+    ) -> m.PayloadExportResponse:
         """
         qdrant-sec audited payload export with an explicit encrypted payload read policy
         """

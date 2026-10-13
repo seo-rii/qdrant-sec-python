@@ -2,6 +2,7 @@ import importlib.metadata
 import json
 import math
 import platform
+from uuid import UUID
 from multiprocessing import get_all_start_methods
 from threading import Thread
 
@@ -2537,6 +2538,15 @@ class QdrantRemote(QdrantBase):
         shard_key_selector: types.ShardKeySelector | None = None,
         **kwargs: Any,
     ) -> tuple[list[types.Record], types.PointId | None]:
+        if isinstance(offset, grpc.PointId):
+            offset = GrpcToRest.convert_point_id(offset)
+        elif isinstance(offset, UUID):
+            offset = str(offset)
+        if isinstance(scroll_filter, grpc.Filter):
+            scroll_filter = GrpcToRest.convert_filter(scroll_filter)
+        if isinstance(order_by, grpc.OrderBy):
+            order_by = GrpcToRest.convert_order_by(order_by)
+
         result: models.ScrollResult | None = self.http.points_api.export_payload_points(
             collection_name=collection_name,
             encrypted_payload=encrypted_payload,

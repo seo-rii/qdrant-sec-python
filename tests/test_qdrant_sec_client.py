@@ -156,6 +156,60 @@ async def test_encrypted_collection_creation_uses_rest(
         await resolve(client.close())
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("offset", [grpc.PointId(num=7), UUID(int=7)])
+async def test_payload_export_converts_grpc_and_uuid_arguments(client_class, offset):
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "status": "ok",
+                "time": 0,
+                "result": {
+                    "points": [{"id": 7, "payload": {"tag": "a"}}],
+                    "next_page_offset": 8,
+                },
+            },
+        )
+
+    client = client_class(
+        host="example.test",
+        prefer_grpc=True,
+        check_compatibility=False,
+        transport=httpx.MockTransport(respond),
+    )
+    try:
+        points, next_offset = await resolve(
+            client.export_payload_points(
+                "docs",
+                encrypted_payload=models.EncryptedPayloadReadMode.RAW,
+                offset=offset,
+                scroll_filter=grpc.Filter(
+                    must=[
+                        grpc.Condition(
+                            field=grpc.FieldCondition(
+                                key="tag", match=grpc.Match(keyword="a")
+                            )
+                        )
+                    ]
+                ),
+                order_by=grpc.OrderBy(key="rank", direction=grpc.Direction.Asc),
+                consistency=models.ReadConsistencyType.MAJORITY,
+            )
+        )
+        assert next_offset == 8
+        assert points[0].payload == {"tag": "a"}
+        assert requests[0].url.params["encrypted_payload"] == "raw"
+        assert requests[0].url.params["consistency"] == "majority"
+        body = json.loads(requests[0].content)
+        assert body["offset"] == (str(offset) if isinstance(offset, UUID) else 7)
+        assert body["filter"]["must"][0] == {"key": "tag", "match": {"value": "a"}}
+        assert body["order_by"] == {"key": "rank", "direction": "asc"}
+    finally:
+        await resolve(client.close())
 
 
 @pytest.mark.asyncio

@@ -1756,6 +1756,13 @@ class InlineResponse20018(BaseModel):
     result: Optional[List["UpdateResult"]] = Field(default=None, description="")
 
 
+class PayloadExportResponse(BaseModel):
+    usage: Optional["Usage"] = None
+    time: Optional[float] = None
+    status: Optional[str] = None
+    result: Optional["ScrollResult"] = None
+
+
 class InlineResponse20019(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
