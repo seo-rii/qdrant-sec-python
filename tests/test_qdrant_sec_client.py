@@ -58,9 +58,7 @@ async def test_encrypted_query_reaches_transport(
 
     def respond(request):
         requests.append(request)
-        return httpx.Response(
-            200, json={"status": "ok", "time": 0, "result": rest_result}
-        )
+        return httpx.Response(200, json={"status": "ok", "time": 0, "result": rest_result})
 
     client = client_class(
         host="example.test",
@@ -84,9 +82,7 @@ async def test_encrypted_query_reaches_transport(
             assert result.points == []
         elif operation == "batch":
             result = await resolve(
-                client.query_batch_points(
-                    "docs", [models.QueryRequest(query=encrypted_query)]
-                )
+                client.query_batch_points("docs", [models.QueryRequest(query=encrypted_query)])
             )
             assert len(result) == 1
             assert result[0].points == []
@@ -107,10 +103,7 @@ async def test_encrypted_query_reaches_transport(
             body = json.loads(requests[0].content)
             if operation == "batch":
                 body = body["searches"][0]
-            assert (
-                body["query"]["nearest"]["$qdrant_sec_ckks_query"]["ciphertext"]
-                == "D" * 64
-            )
+            assert body["query"]["nearest"]["$qdrant_sec_ckks_query"]["ciphertext"] == "D" * 64
             rpc.assert_not_called()
     finally:
         await resolve(client.close())
@@ -119,9 +112,7 @@ async def test_encrypted_query_reaches_transport(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("prefer_grpc", [False, True])
 @pytest.mark.parametrize("config_type", ["model", "mapping", "json"])
-async def test_encrypted_collection_creation_uses_rest(
-    client_class, prefer_grpc, config_type
-):
+async def test_encrypted_collection_creation_uses_rest(client_class, prefer_grpc, config_type):
     requests = []
 
     def respond(request):
@@ -190,9 +181,7 @@ async def test_payload_export_converts_grpc_and_uuid_arguments(client_class, off
                 scroll_filter=grpc.Filter(
                     must=[
                         grpc.Condition(
-                            field=grpc.FieldCondition(
-                                key="tag", match=grpc.Match(keyword="a")
-                            )
+                            field=grpc.FieldCondition(key="tag", match=grpc.Match(keyword="a"))
                         )
                     ]
                 ),
@@ -225,9 +214,7 @@ async def test_local_collection_rejects_encryption_without_creating_data(
     }[config_type]
     client = client_class(path=str(tmp_path))
     try:
-        with pytest.raises(
-            NotImplementedError, match="encryption.*not supported in local"
-        ):
+        with pytest.raises(NotImplementedError, match="encryption.*not supported in local"):
             await resolve(client.create_collection("docs", encryption_config=config))
         assert not await resolve(client.collection_exists("docs"))
         assert not (tmp_path / "collection" / "docs").exists()

@@ -107,9 +107,7 @@ def api_cases():
             path + "/manifest",
             epoch,
         )
-        request = getattr(m, "UploadPrivate" + model + "BucketsRequest")(
-            **epoch, buckets=[bucket]
-        )
+        request = getattr(m, "UploadPrivate" + model + "BucketsRequest")(**epoch, buckets=[bucket])
         yield (
             "upload_private_" + kind + "_buckets",
             args + [request],
@@ -300,9 +298,7 @@ def api_cases():
         "append_private_oram_mutation",
         [
             "docs",
-            m.PrivateOramMutationAppendInputV2(
-                session_id="session", owner_prepare=prepare
-            ),
+            m.PrivateOramMutationAppendInputV2(session_id="session", owner_prepare=prepare),
         ],
         "POST",
         path + "append",
@@ -362,9 +358,7 @@ def api_cases():
         "begin_private_oram_recovery",
         [
             "docs",
-            m.BeginPrivateOramExternalRecoveryRequest(
-                checkpoint=checkpoint, signature=SIGNATURE
-            ),
+            m.BeginPrivateOramExternalRecoveryRequest(checkpoint=checkpoint, signature=SIGNATURE),
         ],
         "POST",
         path + "begin",
@@ -416,9 +410,7 @@ CASES = list(api_cases())
 
 
 @pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
-@pytest.mark.parametrize(
-    "name,args,method,path,result", CASES, ids=[case[0] for case in CASES]
-)
+@pytest.mark.parametrize("name,args,method,path,result", CASES, ids=[case[0] for case in CASES])
 def test_private_api_wire_and_response(async_mode, name, args, method, path, result):
     def handler(request):
         assert request.method == method
@@ -427,9 +419,7 @@ def test_private_api_wire_and_response(async_mode, name, args, method, path, res
             assert request.headers["x-qdrant-private-oram-recovery-token"] == TOKEN
             assert TOKEN not in str(request.url)
         elif name == "upload_private_oram_recovery_chunk":
-            assert request.headers["content-type"].startswith(
-                "multipart/form-data; boundary="
-            )
+            assert request.headers["content-type"].startswith("multipart/form-data; boundary=")
             for field in ("operation_token", "chunk_index", "chunk_sha256", "chunk"):
                 assert ('name="' + field + '"').encode() in request.content
             assert b"abc" in request.content
@@ -437,9 +427,7 @@ def test_private_api_wire_and_response(async_mode, name, args, method, path, res
             body = json.loads(request.content)
             if name == "enroll_private_oram_mutation":
                 assert (
-                    body["immutable_manifest"]["manifest"]["indexes"][0]["params"][
-                        "rk_epoch"
-                    ]
+                    body["immutable_manifest"]["manifest"]["indexes"][0]["params"]["rk_epoch"]
                     == "7"
                 )
                 assert isinstance(body["genesis_state"]["state"]["state_sequence"], str)
@@ -449,9 +437,7 @@ def test_private_api_wire_and_response(async_mode, name, args, method, path, res
             if name == "append_private_oram_mutation":
                 mutation = body["owner_prepare"]["mutation_bundle"]["mutation"]
                 assert isinstance(mutation["writer_fence"], str)
-                assert isinstance(
-                    mutation["new_state"]["state"]["indexes"][0]["index_epoch"], str
-                )
+                assert isinstance(mutation["new_state"]["state"]["indexes"][0]["index_epoch"], str)
             if name == "upload_private_hnsw_buckets":
                 assert body["index_epoch"] == MAX_U64
                 assert body["buckets"][0]["bucket_id"] == MAX_U64
@@ -465,9 +451,7 @@ def test_private_api_wire_and_response(async_mode, name, args, method, path, res
     if async_mode:
 
         async def run():
-            client = AsyncApiClient(
-                "http://test/prefix", transport=httpx.MockTransport(handler)
-            )
+            client = AsyncApiClient("http://test/prefix", transport=httpx.MockTransport(handler))
             try:
                 return await getattr(AsyncPrivateApi(client), name)(*args, timeout=8)
             finally:
@@ -586,9 +570,7 @@ def test_audit_timeout_requires_positive_integer_seconds(timeout, async_mode):
     if async_mode:
 
         async def run():
-            client = AsyncApiClient(
-                "http://test", transport=httpx.MockTransport(handler)
-            )
+            client = AsyncApiClient("http://test", transport=httpx.MockTransport(handler))
             try:
                 with pytest.raises(ValueError):
                     await AsyncPrivateApi(client).get_audit_logs(
@@ -602,9 +584,7 @@ def test_audit_timeout_requires_positive_integer_seconds(timeout, async_mode):
         client = ApiClient("http://test", transport=httpx.MockTransport(handler))
         try:
             with pytest.raises(ValueError):
-                SyncPrivateApi(client).get_audit_logs(
-                    m.AuditLogRequest(), timeout=timeout
-                )
+                SyncPrivateApi(client).get_audit_logs(m.AuditLogRequest(), timeout=timeout)
         finally:
             client.close()
 

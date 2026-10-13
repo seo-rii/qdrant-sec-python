@@ -54,11 +54,7 @@ _V2_U64_FIELDS = frozenset(
 
 
 def _canonical_u64(value: Any) -> str:
-    if (
-        isinstance(value, int)
-        and not isinstance(value, bool)
-        and 0 <= value <= 2**64 - 1
-    ):
+    if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 2**64 - 1:
         return str(value)
     if isinstance(value, str) and value.isascii() and value.isdecimal():
         parsed = int(value)
@@ -110,9 +106,7 @@ class _PrivateApi:
         if request is not None:
             if isinstance(request, BaseModel):
                 if PYDANTIC_V2:
-                    body = json.loads(
-                        request.model_dump_json(by_alias=True, exclude_none=True)
-                    )
+                    body = json.loads(request.model_dump_json(by_alias=True, exclude_none=True))
                 else:
                     body = json.loads(request.json(by_alias=True, exclude_none=True))
             else:
@@ -130,9 +124,7 @@ class _PrivateApi:
             type_=m.PrivateApiResponse[result_type],
             method=method,
             url=url,
-            path_params={
-                key: quote(value, safe="") for key, value in (path_params or {}).items()
-            },
+            path_params={key: quote(value, safe="") for key, value in (path_params or {}).items()},
             headers=headers,
             **kwargs,
         )
@@ -610,9 +602,7 @@ class SyncPrivateApi(_PrivateApi):
             or not isinstance(timeout, int)
             or not 1 <= timeout <= 2**64 - 1
         ):
-            raise ValueError(
-                "Audit timeout must be a positive integer number of seconds"
-            )
+            raise ValueError("Audit timeout must be a positive integer number of seconds")
         return self._request(
             m.AuditLogResponse,
             "POST",
@@ -1095,9 +1085,7 @@ class AsyncPrivateApi(_PrivateApi):
             or not isinstance(timeout, int)
             or not 1 <= timeout <= 2**64 - 1
         ):
-            raise ValueError(
-                "Audit timeout must be a positive integer number of seconds"
-            )
+            raise ValueError("Audit timeout must be a positive integer number of seconds")
         return await self._request(
             m.AuditLogResponse,
             "POST",

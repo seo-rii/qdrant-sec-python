@@ -31,6 +31,7 @@ async def test_private_grpc_reuses_authenticated_channel_pool(client_class, monk
     )
     get_channel = Mock(side_effect=channels)
     monkeypatch.setattr(remote_module, "get_channel", get_channel)
+
     def token_provider():
         return "test-token"
 
