@@ -1,0 +1,35 @@
+name: qdrant-sec protocols
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  protocols:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - python: '3.10'
+            pydantic: 'pydantic>=1.10.8,<2'
+            protobuf: 'protobuf==3.20.3'
+          - python: '3.12'
+            pydantic: 'pydantic>=2.11,<3'
+            protobuf: 'protobuf>=4.25'
+          - python: '3.14'
+            pydantic: 'pydantic>=2.12,<3'
+            protobuf: 'protobuf>=6.31'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install client and protocol test dependencies
+        run: >-
+          python -m pip install '.[crypto]' pytest pytest-asyncio pytest-timeout pytest-mock
+          '${{ matrix.pydantic }}' '${{ matrix.protobuf }}'
+      - name: Verify server fixtures and sync/async transports
+        run: >-
+          python -m pytest -q tests/crypto tests/http tests/conversions
+          tests/test_qdrant_sec_client.py tests/test_private_grpc.py --timeout=60
