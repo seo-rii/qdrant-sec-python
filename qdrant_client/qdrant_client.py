@@ -273,6 +273,7 @@ class QdrantClient(QdrantFastembedMixin):
         | list[float]
         | list[list[float]]
         | types.SparseVector
+        | types.CkksEncryptedQueryVector
         | types.Query
         | types.NumpyArray
         | types.Document
@@ -305,6 +306,7 @@ class QdrantClient(QdrantFastembedMixin):
                 - If `list[float]` - use as a dense vector for nearest search.
                 - If `list[list[float]]` - use as a multi-vector for nearest search.
                 - If `SparseVector` - use as a sparse vector for nearest search.
+                - If `CkksEncryptedQueryVector` - use as an encrypted vector for nearest search.
                 - If `Query` - use as a query for specific search type.
                 - If `NumpyArray` - use as a dense vector for nearest search.
                 - If `Document` - infer vector from the document text and use it for nearest search (requires `fastembed` package installed).
@@ -447,6 +449,7 @@ class QdrantClient(QdrantFastembedMixin):
         | list[float]
         | list[list[float]]
         | types.SparseVector
+        | types.CkksEncryptedQueryVector
         | types.Query
         | types.NumpyArray
         | types.Document
@@ -480,6 +483,7 @@ class QdrantClient(QdrantFastembedMixin):
                 - If `list[float]` - use as a dense vector for nearest search.
                 - If `list[list[float]]` - use as a multi-vector for nearest search.
                 - If `SparseVector` - use as a sparse vector for nearest search.
+                - If `CkksEncryptedQueryVector` - use as an encrypted vector for nearest search.
                 - If `Query` - use as a query for specific search type.
                 - If `NumpyArray` - use as a dense vector for nearest search.
                 - If `Document` - infer vector from the document text and use it for nearest search (requires `fastembed` package installed).

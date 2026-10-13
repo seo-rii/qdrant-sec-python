@@ -489,6 +489,7 @@ class QdrantRemote(QdrantBase):
         | list[float]
         | list[list[float]]
         | types.SparseVector
+        | types.CkksEncryptedQueryVector
         | types.Query
         | types.NumpyArray
         | types.Document
@@ -665,6 +666,7 @@ class QdrantRemote(QdrantBase):
         | list[float]
         | list[list[float]]
         | types.SparseVector
+        | types.CkksEncryptedQueryVector
         | types.Query
         | types.NumpyArray
         | types.Document

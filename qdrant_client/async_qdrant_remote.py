@@ -422,6 +422,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
         | list[float]
         | list[list[float]]
         | types.SparseVector
+        | types.CkksEncryptedQueryVector
         | types.Query
         | types.NumpyArray
         | types.Document
@@ -576,6 +577,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
         | list[float]
         | list[list[float]]
         | types.SparseVector
+        | types.CkksEncryptedQueryVector
         | types.Query
         | types.NumpyArray
         | types.Document

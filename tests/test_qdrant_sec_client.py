@@ -43,6 +43,77 @@ def encrypted_query():
     )
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prefer_grpc", [False, True])
+@pytest.mark.parametrize("operation", ["query", "batch", "groups"])
+async def test_encrypted_query_reaches_transport(
+    client_class, encrypted_query, prefer_grpc, operation
+):
+    requests = []
+    rest_result = {
+        "query": {"points": []},
+        "batch": [{"points": []}],
+        "groups": {"groups": []},
+    }[operation]
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(
+            200, json={"status": "ok", "time": 0, "result": rest_result}
+        )
+
+    client = client_class(
+        host="example.test",
+        prefer_grpc=prefer_grpc,
+        check_compatibility=False,
+        transport=httpx.MockTransport(respond),
+    )
+    mock_class = AsyncMock if client_class is AsyncQdrantClient else Mock
+    grpc_result = {
+        "query": grpc.QueryResponse(),
+        "batch": grpc.QueryBatchResponse(result=[grpc.BatchResult()]),
+        "groups": grpc.QueryGroupsResponse(result=grpc.GroupsResult()),
+    }[operation]
+    rpc = mock_class(return_value=grpc_result)
+    client._client._grpc_points_client_pool = [
+        SimpleNamespace(Query=rpc, QueryBatch=rpc, QueryGroups=rpc)
+    ]
+    try:
+        if operation == "query":
+            result = await resolve(client.query_points("docs", query=encrypted_query))
+            assert result.points == []
+        elif operation == "batch":
+            result = await resolve(
+                client.query_batch_points(
+                    "docs", [models.QueryRequest(query=encrypted_query)]
+                )
+            )
+            assert len(result) == 1
+            assert result[0].points == []
+        else:
+            result = await resolve(
+                client.query_points_groups("docs", "tag", query=encrypted_query)
+            )
+            assert result.groups == []
+
+        if prefer_grpc:
+            request = rpc.call_args.args[0]
+            if operation == "batch":
+                request = request.query_points[0]
+            assert request.query.nearest.WhichOneof("variant") == "ckks_encrypted_query"
+            assert request.query.nearest.ckks_encrypted_query.ciphertext == "D" * 64
+            assert requests == []
+        else:
+            body = json.loads(requests[0].content)
+            if operation == "batch":
+                body = body["searches"][0]
+            assert (
+                body["query"]["nearest"]["$qdrant_sec_ckks_query"]["ciphertext"]
+                == "D" * 64
+            )
+            rpc.assert_not_called()
+    finally:
+        await resolve(client.close())
 
 
 @pytest.mark.asyncio
