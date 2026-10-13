@@ -3,6 +3,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import importlib
+import inspect
+import math
 import os
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Protocol, Sequence
@@ -15,13 +17,11 @@ _SIGNATURE_DOMAIN = b"qdrant-sec/client-ckks-query-signature/v1\0"
 
 
 class CkksQueryEncryptor(Protocol):
-    def encrypt(self, values: Sequence[float | complex], slots: int) -> bytes:
-        ...
+    def encrypt(self, values: Sequence[float | complex], slots: int) -> bytes: ...
 
 
 class QuerySigner(Protocol):
-    def sign(self, message: bytes) -> bytes:
-        ...
+    def sign(self, message: bytes) -> bytes: ...
 
 
 @dataclass(frozen=True)
@@ -45,9 +45,10 @@ class CkksParameters:
             self.first_mod_size,
         ) != (16_384, 4, 50, 60):
             raise ValueError(
-                "Unsupported CKKS parameters for qdrant-sec profile "
-                f"{CKKS_SECURITY_PROFILE}"
+                "Unsupported CKKS parameters for qdrant-sec profile " f"{CKKS_SECURITY_PROFILE}"
             )
+        if not isinstance(self.batch_size, int) or not 1 <= self.batch_size <= 8_192:
+            raise ValueError("batch_size must be in 1..8192")
         return CKKS_SECURITY_PROFILE
 
 
@@ -91,8 +92,18 @@ def b64url_nopad_encode(data: bytes) -> str:
 
 
 def b64url_nopad_decode(value: str) -> bytes:
+    if not isinstance(value, str):
+        raise TypeError("base64url value must be a string")
     padding = "=" * (-len(value) % 4)
-    return base64.urlsafe_b64decode((value + padding).encode("ascii"))
+    try:
+        decoded = base64.b64decode(
+            (value + padding).encode("ascii"), altchars=b"-_", validate=True
+        )
+    except (ValueError, UnicodeEncodeError) as exc:
+        raise ValueError("invalid unpadded base64url value") from exc
+    if b64url_nopad_encode(decoded) != value:
+        raise ValueError("invalid unpadded base64url value")
+    return decoded
 
 
 def sha256_b64url_nopad(data: bytes) -> str:
@@ -168,6 +179,12 @@ def ckks_client_query_signature_message(
 
 
 class OpenFheCkksQueryEncryptor:
+    """Encrypt logical vector values using the context's configured CKKS packing.
+
+    ``slots`` passed to :meth:`encrypt` is the vector dimension in the Qdrant
+    envelope. OpenFHE's physical packing capacity comes from the crypto context.
+    """
+
     def __init__(
         self,
         *,
@@ -184,6 +201,7 @@ class OpenFheCkksQueryEncryptor:
         self.openfhe_module = openfhe_module
 
     def encrypt(self, values: Sequence[float | complex], slots: int) -> bytes:
+        _validate_query_values(values, slots)
         plaintext = self._make_plaintext(values, slots)
         ciphertext = self._encrypt_plaintext(plaintext)
         return self._serialize_ciphertext(ciphertext)
@@ -196,27 +214,15 @@ class OpenFheCkksQueryEncryptor:
         if make_plaintext is None:
             raise TypeError("crypto_context must expose MakeCKKSPackedPlaintext")
 
-        packed_values = list(values)
-        attempts = (
-            ((packed_values,), {"slots": slots}),
-            ((packed_values,), {"scaleDeg": 1, "level": 0, "params": None, "slots": slots}),
-            ((packed_values, 1, 0, None, slots), {}),
-            ((packed_values, slots), {}),
-            ((packed_values,), {}),
-        )
-        return _call_first_supported(make_plaintext, attempts)
+        # Vector dimensions need not be powers of two. Passing that dimension
+        # as OpenFHE's packing slots changes the ciphertext layout (or fails).
+        return make_plaintext(list(values))
 
     def _encrypt_plaintext(self, plaintext: Any) -> Any:
         encrypt = getattr(self.crypto_context, "Encrypt", None)
         if encrypt is None:
             raise TypeError("crypto_context must expose Encrypt")
-        return _call_first_supported(
-            encrypt,
-            (
-                ((self.public_key, plaintext), {}),
-                ((plaintext, self.public_key), {}),
-            ),
-        )
+        return encrypt(self.public_key, plaintext)
 
     def _serialize_ciphertext(self, ciphertext: Any) -> bytes:
         if self.serializer is not None:
@@ -231,6 +237,10 @@ class OpenFheCkksQueryEncryptor:
                     "OpenFHE serialization requires the optional 'openfhe' package "
                     "or an explicit serializer callable."
                 ) from exc
+
+        serialize = getattr(openfhe, "Serialize", None)
+        if serialize is not None:
+            return _coerce_bytes(serialize(ciphertext, openfhe.BINARY), "serialized ciphertext")
 
         serialize_to_string = getattr(openfhe, "SerializeToString", None)
         if serialize_to_string is not None:
@@ -288,17 +298,21 @@ def build_ckks_encrypted_query_vector(
 ) -> models.CkksEncryptedQueryVector:
     if config.version != 1:
         raise ValueError("qdrant-sec CKKS query envelope currently supports version=1 only")
-    if config.slots <= 0:
-        raise ValueError("slots must be positive")
-    if config.rk_epoch <= 0:
-        raise ValueError("rk_epoch must be greater than 0")
+    _validate_query_values(values, config.slots)
+    if (
+        not isinstance(config.rk_epoch, int) or isinstance(config.rk_epoch, bool)
+    ) or not 0 < config.rk_epoch < 2**64:
+        raise ValueError("rk_epoch must be a positive uint64")
+    if config.scheme != CKKS_SCHEME or config.security_profile != CKKS_SECURITY_PROFILE:
+        raise ValueError("unsupported qdrant-sec CKKS scheme or security profile")
     if config.signature_alg != "ed25519":
         raise ValueError("qdrant-sec CKKS query signatures must use ed25519")
-    for field_name in ("collection_id", "vector_name", "key_id", "rk_id", "signature_key_id"):
+    for field_name in ("collection_id", "key_id", "rk_id", "signature_key_id"):
         if not getattr(config, field_name):
             raise ValueError(f"{field_name} must not be empty")
 
     nonce = _normalize_nonce(query_nonce)
+    context_digest = config.context_digest_b64url
     encrypted_query = _encrypt_query(encryptor, values, config.slots)
     if not encrypted_query:
         raise ValueError("encrypted query ciphertext must not be empty")
@@ -310,7 +324,7 @@ def build_ckks_encrypted_query_vector(
         rk_id=config.rk_id,
         rk_epoch=config.rk_epoch,
         query_nonce=nonce,
-        context_digest=config.context_digest_b64url,
+        context_digest=context_digest,
         slots=config.slots,
         encrypted_query=encrypted_query,
         signature_alg=config.signature_alg,
@@ -333,7 +347,7 @@ def build_ckks_encrypted_query_vector(
             rk_id=config.rk_id,
             rk_epoch=config.rk_epoch,
             query_nonce=nonce,
-            context_digest=config.context_digest_b64url,
+            context_digest=context_digest,
             slots=config.slots,
             ciphertext_sha256=ciphertext_sha256,
             ciphertext=b64url_nopad_encode(encrypted_query),
@@ -378,9 +392,28 @@ def _encrypt_query(
         return _coerce_bytes(encryptor.encrypt(values, slots), "encrypted query")
 
     try:
-        return _coerce_bytes(encryptor(values, slots=slots), "encrypted query")  # type: ignore[call-arg]
+        signature = inspect.signature(encryptor)
+    except (TypeError, ValueError):
+        return _coerce_bytes(encryptor(values), "encrypted query")
+    try:
+        signature.bind(values, slots=slots)
     except TypeError:
         return _coerce_bytes(encryptor(values), "encrypted query")
+    return _coerce_bytes(encryptor(values, slots=slots), "encrypted query")  # type: ignore[call-arg]
+
+
+def _validate_query_values(values: Sequence[float | complex], slots: int) -> None:
+    if (not isinstance(slots, int) or isinstance(slots, bool)) or not 1 <= slots <= 8_192:
+        raise ValueError("slots must be in 1..8192")
+    if len(values) != slots:
+        raise ValueError("slots must equal the query vector dimension")
+    for value in values:
+        if isinstance(value, complex):
+            finite = math.isfinite(value.real) and math.isfinite(value.imag)
+        else:
+            finite = math.isfinite(value)
+        if not finite:
+            raise ValueError("query vector values must be finite")
 
 
 def _sign_query(signer: QuerySigner | Callable[[bytes], bytes], message: bytes) -> bytes:
