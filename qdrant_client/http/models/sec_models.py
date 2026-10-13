@@ -71,9 +71,7 @@ def _validate_integer_input(annotation: Any, value: Any) -> None:
         if isinstance(value, str) and value.isascii() and value.isdecimal():
             if str(int(value)) == value:
                 return
-        raise ValueError(
-            "Integer protocol fields require integers or canonical decimal strings"
-        )
+        raise ValueError("Integer protocol fields require integers or canonical decimal strings")
 
 
 def _validate_protocol_inputs(cls: type[BaseModel], values: Any) -> Any:
@@ -85,9 +83,11 @@ def _validate_protocol_inputs(cls: type[BaseModel], values: Any) -> Any:
 
 
 if TYPE_CHECKING or PYDANTIC_V2:
-    from pydantic import model_validator
+    from pydantic import ConfigDict, model_validator
 
-    class _SecModel(BaseModel, extra="forbid"):
+    class _SecModel(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+
         @model_validator(mode="before")
         @classmethod
         def _check_integer_inputs(cls, values: Any) -> Any:
