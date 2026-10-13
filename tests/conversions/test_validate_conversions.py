@@ -725,3 +725,14 @@ def test_convert_collection_info_points_count_presence():
     round_tripped = RestToGrpc.convert_collection_info(GrpcToRest.convert_collection_info(zero))
     assert round_tripped.HasField("points_count")
     assert round_tripped.points_count == 0
+
+
+@pytest.mark.parametrize("placement", [[], [0, 2**64 - 1]])
+def test_create_shard_key_converts_protobuf_placement_container(placement):
+    from qdrant_client import grpc
+    from qdrant_client.conversions.conversion import GrpcToRest, RestToGrpc
+
+    request = grpc.CreateShardKey(shard_key=grpc.ShardKey(keyword="tenant"), placement=placement)
+    result = GrpcToRest.convert_create_shard_key(request)
+    assert result.placement == placement
+    assert RestToGrpc.convert_create_shard_key(result) == request

@@ -2479,7 +2479,7 @@ class GrpcToRest:
             replication_factor=model.replication_factor
             if model.HasField("replication_factor")
             else None,
-            placement=model.placement,
+            placement=list(model.placement),
             initial_state=cls.convert_replica_state(model.initial_state)
             if model.HasField("initial_state")
             else None,
