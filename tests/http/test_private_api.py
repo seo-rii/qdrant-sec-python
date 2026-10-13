@@ -607,3 +607,11 @@ def test_audit_timeout_requires_positive_integer_seconds(timeout, async_mode):
                 )
         finally:
             client.close()
+
+
+@pytest.mark.parametrize("bucket_ids", [(1.5,), {1, 2}, iter([1.5])])
+def test_protocol_integer_arrays_cannot_bypass_validation(bucket_ids):
+    with pytest.raises(ValidationError):
+        m.PrivateOramMutationResultReadRequestV2(
+            session_id="session", bucket_ids=bucket_ids, read_signature=SIGNATURE
+        )

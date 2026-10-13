@@ -60,7 +60,9 @@ def _validate_integer_input(annotation: Any, value: Any) -> None:
     elif origin is Union:
         for argument in get_args(annotation):
             _validate_integer_input(argument, value)
-    elif origin is list and isinstance(value, (list, tuple, set, frozenset)):
+    elif origin is list:
+        if not isinstance(value, (list, tuple)):
+            raise ValueError("Protocol array fields require ordered lists or tuples")
         for item in value:
             _validate_integer_input(get_args(annotation)[0], item)
     elif annotation is int:
