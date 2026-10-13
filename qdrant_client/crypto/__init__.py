@@ -22,6 +22,13 @@ from qdrant_client.crypto.payload import (
     client_payload_signature_message,
     verify_client_payload_envelope,
 )
+from qdrant_client.crypto.resource_keys import (
+    ResourceKeyWrapConfig,
+    resource_key_wrap_aad,
+    rewrap_resource_key,
+    unwrap_resource_key,
+    wrap_resource_key,
+)
 
 __all__ = [
     "CKKS_SCHEME",
@@ -44,4 +51,9 @@ __all__ = [
     "client_payload_blind_index_token",
     "client_payload_signature_message",
     "verify_client_payload_envelope",
+    "ResourceKeyWrapConfig",
+    "resource_key_wrap_aad",
+    "rewrap_resource_key",
+    "unwrap_resource_key",
+    "wrap_resource_key",
 ]
