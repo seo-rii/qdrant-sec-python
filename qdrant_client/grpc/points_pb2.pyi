@@ -1280,6 +1280,162 @@ class DeleteFieldIndexCollection(google.protobuf.message.Message):
 
 global___DeleteFieldIndexCollection = DeleteFieldIndexCollection
 
+class DenseVectorCreationConfig(google.protobuf.message.Message):
+    """Dense vector creation parameters.
+    Only includes immutable properties that define the vector space.
+    Storage type, index, and quantization are configured separately.
+    """
+
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    SIZE_FIELD_NUMBER: builtins.int
+    DISTANCE_FIELD_NUMBER: builtins.int
+    MULTIVECTOR_CONFIG_FIELD_NUMBER: builtins.int
+    DATATYPE_FIELD_NUMBER: builtins.int
+    size: builtins.int
+    """Size/dimensionality of the vectors"""
+    distance: collections_pb2.Distance.ValueType
+    """Distance function used for comparing vectors"""
+    @property
+    def multivector_config(self) -> collections_pb2.MultiVectorConfig:
+        """Configuration for multi-vector search (e.g., ColBERT)"""
+    datatype: collections_pb2.Datatype.ValueType
+    """Data type of the vectors (Float32, Float16, Uint8, Turbo4)"""
+    def __init__(
+        self,
+        *,
+        size: builtins.int = ...,
+        distance: collections_pb2.Distance.ValueType = ...,
+        multivector_config: collections_pb2.MultiVectorConfig | None = ...,
+        datatype: collections_pb2.Datatype.ValueType | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_datatype", b"_datatype", "_multivector_config", b"_multivector_config", "datatype", b"datatype", "multivector_config", b"multivector_config"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_datatype", b"_datatype", "_multivector_config", b"_multivector_config", "datatype", b"datatype", "distance", b"distance", "multivector_config", b"multivector_config", "size", b"size"]) -> None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_datatype", b"_datatype"]) -> typing_extensions.Literal["datatype"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_multivector_config", b"_multivector_config"]) -> typing_extensions.Literal["multivector_config"] | None: ...
+
+global___DenseVectorCreationConfig = DenseVectorCreationConfig
+
+class SparseVectorCreationConfig(google.protobuf.message.Message):
+    """Sparse vector creation parameters.
+    Only includes immutable properties that define the vector space.
+    """
+
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    MODIFIER_FIELD_NUMBER: builtins.int
+    DATATYPE_FIELD_NUMBER: builtins.int
+    modifier: collections_pb2.Modifier.ValueType
+    """If set - apply modifier to the vector values (e.g., IDF)"""
+    datatype: collections_pb2.Datatype.ValueType
+    """Data type used to store weights in the index"""
+    def __init__(
+        self,
+        *,
+        modifier: collections_pb2.Modifier.ValueType | None = ...,
+        datatype: collections_pb2.Datatype.ValueType | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_datatype", b"_datatype", "_modifier", b"_modifier", "datatype", b"datatype", "modifier", b"modifier"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_datatype", b"_datatype", "_modifier", b"_modifier", "datatype", b"datatype", "modifier", b"modifier"]) -> None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_datatype", b"_datatype"]) -> typing_extensions.Literal["datatype"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_modifier", b"_modifier"]) -> typing_extensions.Literal["modifier"] | None: ...
+
+global___SparseVectorCreationConfig = SparseVectorCreationConfig
+
+class CreateVectorNameRequest(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    COLLECTION_NAME_FIELD_NUMBER: builtins.int
+    WAIT_FIELD_NUMBER: builtins.int
+    VECTOR_NAME_FIELD_NUMBER: builtins.int
+    DENSE_CONFIG_FIELD_NUMBER: builtins.int
+    SPARSE_CONFIG_FIELD_NUMBER: builtins.int
+    TIMEOUT_FIELD_NUMBER: builtins.int
+    ORDERING_FIELD_NUMBER: builtins.int
+    collection_name: builtins.str
+    """Name of the collection"""
+    wait: builtins.bool
+    """Wait until the changes have been applied?"""
+    vector_name: builtins.str
+    """Name of the new vector"""
+    @property
+    def dense_config(self) -> global___DenseVectorCreationConfig:
+        """Dense vector parameters"""
+    @property
+    def sparse_config(self) -> global___SparseVectorCreationConfig:
+        """Sparse vector parameters"""
+    timeout: builtins.int
+    """If set, overrides global timeout setting for this request. Unit is seconds."""
+    @property
+    def ordering(self) -> global___WriteOrdering:
+        """Write ordering guarantees"""
+    def __init__(
+        self,
+        *,
+        collection_name: builtins.str = ...,
+        wait: builtins.bool | None = ...,
+        vector_name: builtins.str = ...,
+        dense_config: global___DenseVectorCreationConfig | None = ...,
+        sparse_config: global___SparseVectorCreationConfig | None = ...,
+        timeout: builtins.int | None = ...,
+        ordering: global___WriteOrdering | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_ordering", b"_ordering", "_timeout", b"_timeout", "_wait", b"_wait", "dense_config", b"dense_config", "ordering", b"ordering", "sparse_config", b"sparse_config", "timeout", b"timeout", "vector_config", b"vector_config", "wait", b"wait"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_ordering", b"_ordering", "_timeout", b"_timeout", "_wait", b"_wait", "collection_name", b"collection_name", "dense_config", b"dense_config", "ordering", b"ordering", "sparse_config", b"sparse_config", "timeout", b"timeout", "vector_config", b"vector_config", "vector_name", b"vector_name", "wait", b"wait"]) -> None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_ordering", b"_ordering"]) -> typing_extensions.Literal["ordering"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_timeout", b"_timeout"]) -> typing_extensions.Literal["timeout"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_wait", b"_wait"]) -> typing_extensions.Literal["wait"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["vector_config", b"vector_config"]) -> typing_extensions.Literal["dense_config", "sparse_config"] | None: ...
+
+global___CreateVectorNameRequest = CreateVectorNameRequest
+
+class DeleteVectorNameRequest(google.protobuf.message.Message):
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    COLLECTION_NAME_FIELD_NUMBER: builtins.int
+    WAIT_FIELD_NUMBER: builtins.int
+    VECTOR_NAME_FIELD_NUMBER: builtins.int
+    TIMEOUT_FIELD_NUMBER: builtins.int
+    ORDERING_FIELD_NUMBER: builtins.int
+    collection_name: builtins.str
+    """Name of the collection"""
+    wait: builtins.bool
+    """Wait until the changes have been applied?"""
+    vector_name: builtins.str
+    """Name of the vector to delete"""
+    timeout: builtins.int
+    """If set, overrides global timeout setting for this request. Unit is seconds."""
+    @property
+    def ordering(self) -> global___WriteOrdering:
+        """Write ordering guarantees"""
+    def __init__(
+        self,
+        *,
+        collection_name: builtins.str = ...,
+        wait: builtins.bool | None = ...,
+        vector_name: builtins.str = ...,
+        timeout: builtins.int | None = ...,
+        ordering: global___WriteOrdering | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_ordering", b"_ordering", "_timeout", b"_timeout", "_wait", b"_wait", "ordering", b"ordering", "timeout", b"timeout", "wait", b"wait"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_ordering", b"_ordering", "_timeout", b"_timeout", "_wait", b"_wait", "collection_name", b"collection_name", "ordering", b"ordering", "timeout", b"timeout", "vector_name", b"vector_name", "wait", b"wait"]) -> None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_ordering", b"_ordering"]) -> typing_extensions.Literal["ordering"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_timeout", b"_timeout"]) -> typing_extensions.Literal["timeout"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_wait", b"_wait"]) -> typing_extensions.Literal["wait"] | None: ...
+
+global___DeleteVectorNameRequest = DeleteVectorNameRequest
+
 class PayloadIncludeSelector(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
 
@@ -1591,6 +1747,30 @@ class AcornSearchParams(google.protobuf.message.Message):
 
 global___AcornSearchParams = AcornSearchParams
 
+class IdfParams(google.protobuf.message.Message):
+    """Population over which sparse vector IDF statistics are computed for scoring - the IDF corpus.
+    Only applicable to sparse vectors with the IDF modifier enabled.
+    """
+
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    CORPUS_FIELD_NUMBER: builtins.int
+    @property
+    def corpus(self) -> qdrant_common_pb2.Filter:
+        """Filter defining the corpus: IDF statistics are computed over the points matching this filter.
+        If unset, statistics are collection-wide (global) - same as omitting `idf` entirely.
+        """
+    def __init__(
+        self,
+        *,
+        corpus: qdrant_common_pb2.Filter | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_corpus", b"_corpus", "corpus", b"corpus"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_corpus", b"_corpus", "corpus", b"corpus"]) -> None: ...
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_corpus", b"_corpus"]) -> typing_extensions.Literal["corpus"] | None: ...
+
+global___IdfParams = IdfParams
+
 class SearchParams(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
 
@@ -1599,6 +1779,7 @@ class SearchParams(google.protobuf.message.Message):
     QUANTIZATION_FIELD_NUMBER: builtins.int
     INDEXED_ONLY_FIELD_NUMBER: builtins.int
     ACORN_FIELD_NUMBER: builtins.int
+    IDF_FIELD_NUMBER: builtins.int
     hnsw_ef: builtins.int
     """Params relevant to HNSW index. Size of the beam in a beam-search.
     Larger the value - more accurate the result, more time required for search.
@@ -1616,6 +1797,11 @@ class SearchParams(google.protobuf.message.Message):
     @property
     def acorn(self) -> global___AcornSearchParams:
         """ACORN search params"""
+    @property
+    def idf(self) -> global___IdfParams:
+        """Which population sparse vector IDF statistics are computed over.
+        If unset, statistics are collection-wide (global).
+        """
     def __init__(
         self,
         *,
@@ -1624,15 +1810,18 @@ class SearchParams(google.protobuf.message.Message):
         quantization: global___QuantizationSearchParams | None = ...,
         indexed_only: builtins.bool | None = ...,
         acorn: global___AcornSearchParams | None = ...,
+        idf: global___IdfParams | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing_extensions.Literal["_acorn", b"_acorn", "_exact", b"_exact", "_hnsw_ef", b"_hnsw_ef", "_indexed_only", b"_indexed_only", "_quantization", b"_quantization", "acorn", b"acorn", "exact", b"exact", "hnsw_ef", b"hnsw_ef", "indexed_only", b"indexed_only", "quantization", b"quantization"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["_acorn", b"_acorn", "_exact", b"_exact", "_hnsw_ef", b"_hnsw_ef", "_indexed_only", b"_indexed_only", "_quantization", b"_quantization", "acorn", b"acorn", "exact", b"exact", "hnsw_ef", b"hnsw_ef", "indexed_only", b"indexed_only", "quantization", b"quantization"]) -> None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_acorn", b"_acorn", "_exact", b"_exact", "_hnsw_ef", b"_hnsw_ef", "_idf", b"_idf", "_indexed_only", b"_indexed_only", "_quantization", b"_quantization", "acorn", b"acorn", "exact", b"exact", "hnsw_ef", b"hnsw_ef", "idf", b"idf", "indexed_only", b"indexed_only", "quantization", b"quantization"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_acorn", b"_acorn", "_exact", b"_exact", "_hnsw_ef", b"_hnsw_ef", "_idf", b"_idf", "_indexed_only", b"_indexed_only", "_quantization", b"_quantization", "acorn", b"acorn", "exact", b"exact", "hnsw_ef", b"hnsw_ef", "idf", b"idf", "indexed_only", b"indexed_only", "quantization", b"quantization"]) -> None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_acorn", b"_acorn"]) -> typing_extensions.Literal["acorn"] | None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_exact", b"_exact"]) -> typing_extensions.Literal["exact"] | None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_hnsw_ef", b"_hnsw_ef"]) -> typing_extensions.Literal["hnsw_ef"] | None: ...
+    @typing.overload
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["_idf", b"_idf"]) -> typing_extensions.Literal["idf"] | None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_indexed_only", b"_indexed_only"]) -> typing_extensions.Literal["indexed_only"] | None: ...
     @typing.overload

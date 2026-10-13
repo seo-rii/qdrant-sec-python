@@ -69,6 +69,16 @@ class PointsStub(object):
                 request_serializer=points__pb2.DeleteFieldIndexCollection.SerializeToString,
                 response_deserializer=points__pb2.PointsOperationResponse.FromString,
                 )
+        self.CreateVectorName = channel.unary_unary(
+                '/qdrant.Points/CreateVectorName',
+                request_serializer=points__pb2.CreateVectorNameRequest.SerializeToString,
+                response_deserializer=points__pb2.PointsOperationResponse.FromString,
+                )
+        self.DeleteVectorName = channel.unary_unary(
+                '/qdrant.Points/DeleteVectorName',
+                request_serializer=points__pb2.DeleteVectorNameRequest.SerializeToString,
+                response_deserializer=points__pb2.PointsOperationResponse.FromString,
+                )
         self.Search = channel.unary_unary(
                 '/qdrant.Points/Search',
                 request_serializer=points__pb2.SearchPoints.SerializeToString,
@@ -237,9 +247,25 @@ class PointsServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def CreateVectorName(self, request, context):
+        """Create a new named vector on the collection
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def DeleteVectorName(self, request, context):
+        """Delete a named vector from the collection
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def Search(self, request, context):
         """Retrieve closest points based on vector similarity and given filtering
         conditions
+
+        Deprecated: use `Query` instead.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -248,6 +274,8 @@ class PointsServicer(object):
     def SearchBatch(self, request, context):
         """Retrieve closest points based on vector similarity and given filtering
         conditions
+
+        Deprecated: use `QueryBatch` instead.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -256,6 +284,8 @@ class PointsServicer(object):
     def SearchGroups(self, request, context):
         """Retrieve closest points based on vector similarity and given filtering
         conditions, grouped by a given field
+
+        Deprecated: use `QueryGroups` instead.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -271,6 +301,8 @@ class PointsServicer(object):
     def Recommend(self, request, context):
         """Look for the points which are closer to stored positive examples and at
         the same time further to negative examples.
+
+        Deprecated: use `Query` with a `recommend` query instead.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -279,6 +311,8 @@ class PointsServicer(object):
     def RecommendBatch(self, request, context):
         """Look for the points which are closer to stored positive examples and at
         the same time further to negative examples.
+
+        Deprecated: use `QueryBatch` with `recommend` queries instead.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -287,6 +321,8 @@ class PointsServicer(object):
     def RecommendGroups(self, request, context):
         """Look for the points which are closer to stored positive examples and at
         the same time further to negative examples, grouped by a given field
+
+        Deprecated: use `QueryGroups` with a `recommend` query instead.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -312,6 +348,8 @@ class PointsServicer(object):
         distance to the target. The context part of the score for each pair is
         calculated +1 if the point is closer to a positive than to a negative part
         of a pair, and -1 otherwise.
+
+        Deprecated: use `Query` with a `discover` or `context` query instead.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -319,6 +357,8 @@ class PointsServicer(object):
 
     def DiscoverBatch(self, request, context):
         """Batch request points based on { positive, negative } pairs of examples, and/or a target
+
+        Deprecated: use `QueryBatch` with `discover` or `context` queries instead.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -444,6 +484,16 @@ def add_PointsServicer_to_server(servicer, server):
             'DeleteFieldIndex': grpc.unary_unary_rpc_method_handler(
                     servicer.DeleteFieldIndex,
                     request_deserializer=points__pb2.DeleteFieldIndexCollection.FromString,
+                    response_serializer=points__pb2.PointsOperationResponse.SerializeToString,
+            ),
+            'CreateVectorName': grpc.unary_unary_rpc_method_handler(
+                    servicer.CreateVectorName,
+                    request_deserializer=points__pb2.CreateVectorNameRequest.FromString,
+                    response_serializer=points__pb2.PointsOperationResponse.SerializeToString,
+            ),
+            'DeleteVectorName': grpc.unary_unary_rpc_method_handler(
+                    servicer.DeleteVectorName,
+                    request_deserializer=points__pb2.DeleteVectorNameRequest.FromString,
                     response_serializer=points__pb2.PointsOperationResponse.SerializeToString,
             ),
             'Search': grpc.unary_unary_rpc_method_handler(
@@ -724,6 +774,40 @@ class Points(object):
             metadata=None):
         return grpc.experimental.unary_unary(request, target, '/qdrant.Points/DeleteFieldIndex',
             points__pb2.DeleteFieldIndexCollection.SerializeToString,
+            points__pb2.PointsOperationResponse.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
+    def CreateVectorName(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/qdrant.Points/CreateVectorName',
+            points__pb2.CreateVectorNameRequest.SerializeToString,
+            points__pb2.PointsOperationResponse.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
+    def DeleteVectorName(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/qdrant.Points/DeleteVectorName',
+            points__pb2.DeleteVectorNameRequest.SerializeToString,
             points__pb2.PointsOperationResponse.FromString,
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)

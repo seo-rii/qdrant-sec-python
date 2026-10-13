@@ -343,6 +343,116 @@ def test_upload_wrong_vectors():
         )
 
 
+def test_upsert_empty_dense_vector():
+    """Both clients must reject an empty dense vector on every write path.
+
+    An empty *sparse* vector, on the other hand, is legitimate and must stay accepted.
+    """
+    local_client = init_local()
+    remote_client = init_remote()
+
+    vectors_config = {"text": models.VectorParams(size=2, distance=models.Distance.COSINE)}
+    sparse_vectors_config = {"text-sparse": models.SparseVectorParams()}
+
+    local_client.create_collection(
+        collection_name=COLLECTION_NAME,
+        vectors_config=vectors_config,
+        sparse_vectors_config=sparse_vectors_config,
+    )
+    if remote_client.collection_exists(collection_name=COLLECTION_NAME):
+        remote_client.delete_collection(collection_name=COLLECTION_NAME)
+    remote_client.create_collection(
+        collection_name=COLLECTION_NAME,
+        vectors_config=vectors_config,
+        sparse_vectors_config=sparse_vectors_config,
+    )
+
+    # a valid point to overwrite later
+    valid_points = [models.PointStruct(id=1, vector={"text": [0.1, 0.3]})]
+    local_client.upsert(COLLECTION_NAME, valid_points)
+    remote_client.upsert(COLLECTION_NAME, valid_points)
+
+    empty_points = [models.PointStruct(id=2, vector={"text": []})]
+    overwrite_points = [models.PointStruct(id=1, vector={"text": []})]
+    empty_batch = models.Batch(ids=[3], vectors={"text": [[]]})
+
+    for points in (empty_points, overwrite_points, empty_batch):
+        with pytest.raises(ValueError, match="Dense vector must not be empty"):
+            local_client.upsert(COLLECTION_NAME, points)
+
+        with pytest.raises(qdrant_client.http.exceptions.UnexpectedResponse):
+            remote_client.upsert(COLLECTION_NAME, points)
+
+    empty_point_vectors = [models.PointVectors(id=1, vector={"text": []})]
+    with pytest.raises(ValueError, match="Dense vector must not be empty"):
+        local_client.update_vectors(COLLECTION_NAME, points=empty_point_vectors)
+
+    with pytest.raises(qdrant_client.http.exceptions.UnexpectedResponse):
+        remote_client.update_vectors(COLLECTION_NAME, points=empty_point_vectors)
+
+    # an empty sparse vector is valid input for both clients
+    empty_sparse_points = [
+        models.PointStruct(
+            id=4, vector={"text-sparse": models.SparseVector(indices=[], values=[])}
+        )
+    ]
+    local_client.upsert(COLLECTION_NAME, empty_sparse_points)
+    remote_client.upsert(COLLECTION_NAME, empty_sparse_points, wait=True)
+
+    compare_collections(local_client, remote_client, UPLOAD_NUM_VECTORS)
+
+
+def test_rejected_empty_vector_update_leaves_point_untouched():
+    """A rejected update_vectors request must not change the point in any way.
+
+    Regression: validation used to run after `deleted_per_vector` was cleared, so rejecting
+    an empty vector still made an absent vector's placeholder visible to search, and a valid
+    vector supplied alongside the rejected one was written anyway.
+    """
+    local_client = init_local()
+    remote_client = init_remote()
+
+    vectors_config = {
+        "a": models.VectorParams(size=4, distance=models.Distance.COSINE),
+        "b": models.VectorParams(size=4, distance=models.Distance.COSINE),
+    }
+    local_client.create_collection(COLLECTION_NAME, vectors_config=vectors_config)
+    if remote_client.collection_exists(collection_name=COLLECTION_NAME):
+        remote_client.delete_collection(collection_name=COLLECTION_NAME)
+    remote_client.create_collection(COLLECTION_NAME, vectors_config=vectors_config)
+
+    orig = [1.0, 0.0, 0.0, 0.0]
+    other = [0.0, 1.0, 0.0, 0.0]
+
+    # point 1 has no "a" at all, so "a" is backed by a placeholder marked deleted
+    absent_a = [models.PointStruct(id=1, vector={"b": orig})]
+    local_client.upsert(COLLECTION_NAME, absent_a)
+    remote_client.upsert(COLLECTION_NAME, absent_a, wait=True)
+
+    empty_a = [models.PointVectors(id=1, vector={"a": []})]
+    with pytest.raises(ValueError, match="Dense vector must not be empty"):
+        local_client.update_vectors(COLLECTION_NAME, points=empty_a)
+    with pytest.raises(qdrant_client.http.exceptions.UnexpectedResponse):
+        remote_client.update_vectors(COLLECTION_NAME, points=empty_a, wait=True)
+
+    # "a" must still be absent for both clients, and must not be searchable
+    for client in (local_client, remote_client):
+        assert "a" not in client.retrieve(COLLECTION_NAME, ids=[1], with_vectors=True)[0].vector
+        assert client.query_points(COLLECTION_NAME, query=orig, using="a", limit=5).points == []
+
+    # a valid vector supplied next to the rejected one must not be written either
+    mixed = [models.PointVectors(id=1, vector={"b": other, "a": []})]
+    with pytest.raises(ValueError, match="Dense vector must not be empty"):
+        local_client.update_vectors(COLLECTION_NAME, points=mixed)
+    with pytest.raises(qdrant_client.http.exceptions.UnexpectedResponse):
+        remote_client.update_vectors(COLLECTION_NAME, points=mixed, wait=True)
+
+    for client in (local_client, remote_client):
+        assert client.retrieve(COLLECTION_NAME, ids=[1], with_vectors=True)[0].vector["b"] == orig
+
+    compare_collections(local_client, remote_client, UPLOAD_NUM_VECTORS)
+
+
 def test_upsert_without_vector_name():
     local_client = init_local()
     remote_client = init_remote()
@@ -713,6 +823,55 @@ def test_update_filter(prefer_grpc):
 
 
 @pytest.mark.parametrize("prefer_grpc", [False, True])
+def test_update_vectors_filter_skips_non_matching_points(prefer_grpc):
+    # a non-matching point must not abort processing of the
+    # whole batch. A point that does not satisfy `update_filter` should be
+    # skipped, while subsequent matching points must still be updated.
+    local_client = init_local()
+    remote_client = init_remote(prefer_grpc=prefer_grpc)
+
+    vectors_config = models.VectorParams(size=2, distance=models.Distance.DOT)
+    local_client.create_collection(collection_name=COLLECTION_NAME, vectors_config=vectors_config)
+    if remote_client.collection_exists(collection_name=COLLECTION_NAME):
+        remote_client.delete_collection(collection_name=COLLECTION_NAME)
+    remote_client.create_collection(collection_name=COLLECTION_NAME, vectors_config=vectors_config)
+
+    original_vector = [random.random(), random.random()]
+    original_points = [
+        models.PointStruct(id=1, vector=original_vector[:], payload={"digit": 1}),
+        models.PointStruct(id=2, vector=original_vector[:], payload={"digit": 2}),
+    ]
+    local_client.upsert(COLLECTION_NAME, points=original_points)
+    remote_client.upsert(COLLECTION_NAME, points=original_points)
+
+    new_vector = (-np.array(original_vector[:])).tolist()
+    # id=1 does NOT match the filter and comes first, id=2 matches and comes after.
+    new_point_vectors = [
+        models.PointVectors(id=1, vector=new_vector[:]),
+        models.PointVectors(id=2, vector=new_vector[:]),
+    ]
+    update_filter = models.Filter(
+        must=models.FieldCondition(key="digit", match=models.MatchValue(value=2))
+    )
+    local_client.update_vectors(
+        COLLECTION_NAME, points=new_point_vectors, update_filter=update_filter
+    )
+    remote_client.update_vectors(
+        COLLECTION_NAME, points=new_point_vectors, update_filter=update_filter
+    )
+    # collection points:
+    # id=1, vector=original_vector (skipped, does not match filter)
+    # id=2, vector=-original_vector (updated, matches filter)
+    compare_collections(local_client, remote_client, 10, collection_name=COLLECTION_NAME)
+
+    retrieved_points = local_client.retrieve(
+        collection_name=COLLECTION_NAME, ids=[1, 2], with_vectors=True
+    )
+    assert np.allclose(retrieved_points[0].vector, original_vector)  # not updated
+    assert np.allclose(retrieved_points[1].vector, new_vector)  # updated
+
+
+@pytest.mark.parametrize("prefer_grpc", [False, True])
 def test_update_mode(prefer_grpc: bool) -> None:
     def upload(
         client: QdrantBase,
@@ -826,3 +985,91 @@ def test_update_mode(prefer_grpc: bool) -> None:
         assert np.allclose(local_points[0].vector, remote_points[0].vector)
         assert np.allclose(local_points[0].vector, first_point.vector)
         assert len(local_points) == len(remote_points) == 1
+
+
+def nan_vectors(point: models.PointStruct) -> dict:
+    """A copy of the point's vectors with one NaN slipped into the dense 'text' vector."""
+    vectors = deepcopy(point.vector)
+    vectors["text"] = list(vectors["text"])
+    vectors["text"][0] = float("nan")
+    return vectors
+
+
+def test_rejected_upsert_leaves_the_collection_untouched(local_client, remote_client):
+    """A write the client refuses must not change anything, the way the server does.
+
+    Local mode used to validate after mutating, so a NaN vector left a half-added point
+    behind and skewed the per-vector arrays, which broke every later query.
+    """
+    points = generate_fixtures(UPLOAD_NUM_VECTORS)
+    local_client.upload_points(COLLECTION_NAME, points, wait=True)
+    remote_client.upload_points(COLLECTION_NAME, points, wait=True)
+
+    new_point = models.PointStruct(
+        id=UPLOAD_NUM_VECTORS + 1, vector=nan_vectors(points[0]), payload={"a": "new"}
+    )
+    existing_point = models.PointStruct(
+        id=points[0].id, vector=nan_vectors(points[0]), payload={"a": "clobbered"}
+    )
+    healthy_point = models.PointStruct(
+        id=UPLOAD_NUM_VECTORS + 2, vector=deepcopy(points[1].vector)
+    )
+
+    for batch in (
+        [new_point],  # rejected insert
+        [existing_point],  # rejected update
+        [healthy_point, new_point],  # rejected batch, healthy point first
+    ):
+        with pytest.raises(ValueError):
+            local_client.upsert(COLLECTION_NAME, batch)
+        with pytest.raises(qdrant_client.http.exceptions.UnexpectedResponse):
+            remote_client.upsert(COLLECTION_NAME, batch, wait=True)
+
+        compare_collections(local_client, remote_client, UPLOAD_NUM_VECTORS)
+
+
+def test_rejected_update_vectors_leaves_the_collection_untouched(local_client, remote_client):
+    """A rejected point must not take the valid points sent alongside it down with it."""
+    points = generate_fixtures(UPLOAD_NUM_VECTORS)
+    local_client.upload_points(COLLECTION_NAME, points, wait=True)
+    remote_client.upload_points(COLLECTION_NAME, points, wait=True)
+
+    replacement = list(points[1].vector["text"])
+    for bad_vector in (nan_vectors(points[0])["text"], []):
+        batch = [
+            models.PointVectors(id=points[0].id, vector={"text": replacement}),  # valid, first
+            models.PointVectors(id=points[1].id, vector={"text": bad_vector}),  # rejected
+        ]
+        with pytest.raises(ValueError):
+            local_client.update_vectors(COLLECTION_NAME, points=batch)
+        with pytest.raises(qdrant_client.http.exceptions.UnexpectedResponse):
+            remote_client.update_vectors(COLLECTION_NAME, points=batch, wait=True)
+
+        compare_collections(local_client, remote_client, UPLOAD_NUM_VECTORS)
+
+
+def test_rejected_batch_update_leaves_the_collection_untouched(local_client, remote_client):
+    """One bad operation must not leave the operations before it applied."""
+    points = generate_fixtures(UPLOAD_NUM_VECTORS)
+    local_client.upload_points(COLLECTION_NAME, points, wait=True)
+    remote_client.upload_points(COLLECTION_NAME, points, wait=True)
+
+    operations = [
+        models.SetPayloadOperation(
+            set_payload=models.SetPayload(payload={"a": "changed"}, points=[points[0].id])
+        ),
+        models.UpsertOperation(
+            upsert=models.PointsList(
+                points=[
+                    models.PointStruct(id=UPLOAD_NUM_VECTORS + 1, vector=nan_vectors(points[0]))
+                ]
+            )
+        ),
+    ]
+
+    with pytest.raises(ValueError):
+        local_client.batch_update_points(COLLECTION_NAME, update_operations=operations)
+    with pytest.raises(qdrant_client.http.exceptions.UnexpectedResponse):
+        remote_client.batch_update_points(COLLECTION_NAME, update_operations=operations, wait=True)
+
+    compare_collections(local_client, remote_client, UPLOAD_NUM_VECTORS)

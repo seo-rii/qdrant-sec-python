@@ -58,10 +58,12 @@ class AppBuildTelemetry(BaseModel):
     version: str = Field(..., description="")
     features: Optional["AppFeaturesTelemetry"] = Field(default=None, description="")
     runtime_features: Optional["FeatureFlags"] = Field(default=None, description="")
+    low_memory_mode: Optional["LowMemoryMode"] = Field(default=None, description="")
     hnsw_global_config: Optional["HnswGlobalConfig"] = Field(default=None, description="")
     system: Optional["RunningEnvironmentTelemetry"] = Field(default=None, description="")
     jwt_rbac: Optional[bool] = Field(default=None, description="")
     hide_jwt_dashboard: Optional[bool] = Field(default=None, description="")
+    audit: Optional["AuditTelemetry"] = Field(default=None, description="")
     startup: Union[datetime, date] = Field(..., description="")
 
 
@@ -72,6 +74,15 @@ class AppFeaturesTelemetry(BaseModel):
     gpu: bool = Field(..., description="")
     rocksdb: bool = Field(..., description="")
     staging: bool = Field(..., description="")
+
+
+class AuditTelemetry(BaseModel):
+    dir: str = Field(..., description="")
+    rotation: str = Field(..., description="")
+    max_log_files: int = Field(..., description="")
+    trust_forwarded_headers: bool = Field(..., description="")
+    log_api: bool = Field(..., description="")
+    dir_size_bytes: Optional[int] = Field(default=None, description="")
 
 
 class Batch(BaseModel, extra="forbid"):
@@ -85,7 +96,11 @@ class BinaryQuantization(BaseModel, extra="forbid"):
 
 
 class BinaryQuantizationConfig(BaseModel, extra="forbid"):
-    always_ram: Optional[bool] = Field(default=None, description="")
+    always_ram: Optional[bool] = Field(default=None, description="Deprecated: use `memory` instead.")
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Memory placement of quantized vectors. Overrides the deprecated `always_ram` flag if both are set. Default: follow the memory placement of the original vector storage.",
+    )
     encoding: Optional["BinaryQuantizationEncoding"] = Field(default=None, description="")
     query_encoding: Optional["BinaryQuantizationQueryEncoding"] = Field(
         default=None,
@@ -125,7 +140,7 @@ class Bm25Config(BaseModel, extra="forbid"):
     tokenizer: Optional["TokenizerType"] = Field(default=None, description="Configuration of the local bm25 models.")
     language: Optional[str] = Field(
         default=None,
-        description="Defines which language to use for text preprocessing. This parameter is used to construct default stopwords filter and stemmer. To disable language-specific processing, set this to `'language': 'none'`. If not specified, English is assumed.",
+        description="Defines which language to use for text preprocessing. This parameter is used to construct default stopwords filter and stemmer. To disable language-specific processing, set `stemmer` to `{'type': 'none'}` and configure an empty stopword set. The legacy `'language': 'none'` hack is deprecated and may be rejected in a future release. If not specified, English is assumed.",
     )
     lowercase: Optional[bool] = Field(
         default=None, description="Lowercase the text before tokenization. Default is `true`."
@@ -154,7 +169,13 @@ class Bm25Config(BaseModel, extra="forbid"):
 
 class BoolIndexParams(BaseModel, extra="forbid"):
     type: "BoolIndexType" = Field(..., description="")
-    on_disk: Optional[bool] = Field(default=None, description="If true, store the index on disk. Default: false.")
+    on_disk: Optional[bool] = Field(
+        default=None, description="Deprecated: use `memory` instead. If true, store the index on disk. Default: false."
+    )
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Memory placement of the index. Overrides the deprecated `on_disk` flag if both are set. Default: `pinned` (`cold` if `on_disk` is set to true).",
+    )
     enable_hnsw: Optional[bool] = Field(
         default=None,
         description="Enable HNSW graph building for this payload field. If true, builds additional HNSW links (Need payload_m &gt; 0). Default: true.",
@@ -340,8 +361,9 @@ class CollectionParams(BaseModel):
     )
     on_disk_payload: Optional[bool] = Field(
         default=True,
-        description="If true - point&#x27;s payload will not be stored in memory. It will be read from the disk every time it is requested. This setting saves RAM by (slightly) increasing the response time. Note: those payload values that are involved in filtering and are indexed - remain in RAM.  Default: true",
+        description="Deprecated: use `payload.memory` instead. If true - point&#x27;s payload will not be stored in memory. It will be read from the disk every time it is requested. This setting saves RAM by (slightly) increasing the response time. Note: those payload values that are involved in filtering and are indexed - remain in RAM.  Default: true",
     )
+    payload: Optional["PayloadStorageParams"] = Field(default=None, description="Configuration of the payload storage")
     sparse_vectors: Optional[Dict[str, "SparseVectorParams"]] = Field(
         default=None, description="Configuration of the sparse vector storage"
     )
@@ -365,7 +387,10 @@ class CollectionParamsDiff(BaseModel, extra="forbid"):
     )
     on_disk_payload: Optional[bool] = Field(
         default=None,
-        description="If true - point&#x27;s payload will not be stored in memory. It will be read from the disk every time it is requested. This setting saves RAM by (slightly) increasing the response time. Note: those payload values that are involved in filtering and are indexed - remain in RAM.",
+        description="Deprecated: use `payload.memory` instead. If true - point&#x27;s payload will not be stored in memory. It will be read from the disk every time it is requested. This setting saves RAM by (slightly) increasing the response time. Note: those payload values that are involved in filtering and are indexed - remain in RAM.",
+    )
+    payload: Optional["PayloadStorageParams"] = Field(
+        default=None, description="Update params of the payload storage. If none - it is left unchanged."
     )
 
 
@@ -670,11 +695,6 @@ class ConsensusThreadStatusOneOf2(BaseModel):
     err: str = Field(..., description="")
 
 
-class ContextExamplePair(BaseModel, extra="forbid"):
-    positive: "RecommendExample" = Field(..., description="")
-    negative: "RecommendExample" = Field(..., description="")
-
-
 class ContextPair(BaseModel, extra="forbid"):
     positive: "VectorInput" = Field(..., description="")
     negative: "VectorInput" = Field(..., description="")
@@ -754,8 +774,9 @@ class CreateCollection(BaseModel, extra="forbid"):
     )
     on_disk_payload: Optional[bool] = Field(
         default=None,
-        description="If true - point&#x27;s payload will not be stored in memory. It will be read from the disk every time it is requested. This setting saves RAM by (slightly) increasing the response time. Note: those payload values that are involved in filtering and are indexed - remain in RAM.  Default: true",
+        description="Deprecated: use `payload.memory` instead. If true - point&#x27;s payload will not be stored in memory. It will be read from the disk every time it is requested. This setting saves RAM by (slightly) increasing the response time. Note: those payload values that are involved in filtering and are indexed - remain in RAM.  Default: true",
     )
+    payload: Optional["PayloadStorageParams"] = Field(default=None, description="Configuration of the payload storage")
     hnsw_config: Optional["HnswConfigDiff"] = Field(
         default=None,
         description="Custom params for HNSW index. If none - values from service configuration file are used.",
@@ -817,6 +838,7 @@ class Datatype(str, Enum):
     FLOAT32 = "float32"
     UINT8 = "uint8"
     FLOAT16 = "float16"
+    TURBO4 = "turbo4"
 
 
 class DatetimeExpression(BaseModel, extra="forbid"):
@@ -829,7 +851,13 @@ class DatetimeIndexParams(BaseModel, extra="forbid"):
         default=None,
         description="If true - use this key to organize storage of the collection data. This option assumes that this key will be used in majority of filtered requests.",
     )
-    on_disk: Optional[bool] = Field(default=None, description="If true, store the index on disk. Default: false.")
+    on_disk: Optional[bool] = Field(
+        default=None, description="Deprecated: use `memory` instead. If true, store the index on disk. Default: false."
+    )
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Memory placement of the index. Overrides the deprecated `on_disk` flag if both are set. Default: `pinned` (`cold` if `on_disk` is set to true).",
+    )
     enable_hnsw: Optional[bool] = Field(
         default=None,
         description="Enable HNSW graph building for this payload field. If true, builds additional HNSW links (Need payload_m &gt; 0). Default: true.",
@@ -960,6 +988,24 @@ class CkksEncryptedQueryVector(BaseModel, extra="forbid"):
         super().__init__(**data)
 
 
+class NamedVector(BaseModel, extra="forbid"):
+    """
+    Dense vector data with name
+    """
+
+    name: str = Field(..., description="Name of vector data")
+    vector: List[float] = Field(..., description="Vector data")
+
+
+class NamedSparseVector(BaseModel, extra="forbid"):
+    """
+    Sparse vector data with name
+    """
+
+    name: str = Field(..., description="Name of vector data")
+    vector: "SparseVector" = Field(..., description="Sparse vector data with name")
+
+
 class NamedCkksEncryptedQueryVector(BaseModel, extra="forbid"):
     name: Optional[str] = Field(default=None, description="Vector name.")
     envelope: "CkksEncryptedQueryVectorEnvelope" = Field(
@@ -970,6 +1016,30 @@ class NamedCkksEncryptedQueryVector(BaseModel, extra="forbid"):
         if "envelope" in data and "$qdrant_sec_ckks_query" not in data:
             data["$qdrant_sec_ckks_query"] = data.pop("envelope")
         super().__init__(**data)
+class DenseVectorConfig(BaseModel, extra="forbid"):
+    """
+    Configuration for creating a new dense named vector.  Only includes properties that define the vector space and cannot be changed after creation. Storage type, index type, and quantization are inferred.
+    """
+
+    size: int = Field(..., description="Dimensionality of the vectors")
+    distance: "Distance" = Field(
+        ...,
+        description="Configuration for creating a new dense named vector.  Only includes properties that define the vector space and cannot be changed after creation. Storage type, index type, and quantization are inferred.",
+    )
+    multivector_config: Optional["MultiVectorConfig"] = Field(
+        default=None, description="Configuration for multi-vector points (e.g., ColBERT)"
+    )
+    datatype: Optional["VectorStorageDatatype"] = Field(
+        default=None, description="Element storage type (Float32, Float16, Uint8, Turbo4)"
+    )
+
+
+class DenseVectorNameConfig(BaseModel, extra="forbid"):
+    """
+    Wrapper for dense vector creation config.
+    """
+
+    dense: "DenseVectorConfig" = Field(..., description="Wrapper for dense vector creation config.")
 
 
 class Direction(str, Enum):
@@ -981,6 +1051,10 @@ class Disabled(str, Enum):
     DISABLED = "Disabled"
 
 
+class DisabledStemmerParams(BaseModel, extra="forbid"):
+    type: "NoStemmer" = Field(..., description="")
+
+
 class DiscoverInput(BaseModel, extra="forbid"):
     target: "VectorInput" = Field(..., description="")
     context: Union[List["ContextPair"], "ContextPair"] = Field(
@@ -990,50 +1064,6 @@ class DiscoverInput(BaseModel, extra="forbid"):
 
 class DiscoverQuery(BaseModel, extra="forbid"):
     discover: "DiscoverInput" = Field(..., description="")
-
-
-class DiscoverRequest(BaseModel, extra="forbid"):
-    """
-    Use context and a target to find the most similar points, constrained by the context.
-    """
-
-    shard_key: Optional["ShardKeySelector"] = Field(
-        default=None,
-        description="Specify in which shards to look for the points, if not specified - look in all shards",
-    )
-    target: Optional["RecommendExample"] = Field(
-        default=None,
-        description="Look for vectors closest to this.  When using the target (with or without context), the integer part of the score represents the rank with respect to the context, while the decimal part of the score relates to the distance to the target.",
-    )
-    context: Optional[List["ContextExamplePair"]] = Field(
-        default=None,
-        description="Pairs of { positive, negative } examples to constrain the search.  When using only the context (without a target), a special search - called context search - is performed where pairs of points are used to generate a loss that guides the search towards the zone where most positive examples overlap. This means that the score minimizes the scenario of finding a point closer to a negative than to a positive part of a pair.  Since the score of a context relates to loss, the maximum score a point can get is 0.0, and it becomes normal that many points can have a score of 0.0.  For discovery search (when including a target), the context part of the score for each pair is calculated +1 if the point is closer to a positive than to a negative part of a pair, and -1 otherwise.",
-    )
-    filter: Optional["Filter"] = Field(default=None, description="Look only for points which satisfies this conditions")
-    params: Optional["SearchParams"] = Field(default=None, description="Additional search params")
-    limit: int = Field(..., description="Max number of result to return")
-    offset: Optional[int] = Field(
-        default=None,
-        description="Offset of the first result to return. May be used to paginate results. Note: large offset values may cause performance issues.",
-    )
-    with_payload: Optional["WithPayloadInterface"] = Field(
-        default=None, description="Select which payload to return with the response. Default is false."
-    )
-    with_vector: Optional["WithVector"] = Field(
-        default=None, description="Options for specifying which vectors to include into response. Default is false."
-    )
-    using: Optional["UsingVector"] = Field(
-        default=None,
-        description="Define which vector to use for recommendation, if not specified - try to use default vector",
-    )
-    lookup_from: Optional["LookupLocation"] = Field(
-        default=None,
-        description="The location used to lookup vectors. If not specified - use current collection. Note: the other collection should have the same vector size as the current collection",
-    )
-
-
-class DiscoverRequestBatch(BaseModel, extra="forbid"):
-    searches: List["DiscoverRequest"] = Field(..., description="")
 
 
 class Distance(str, Enum):
@@ -1198,44 +1228,36 @@ class FeatureFlags(BaseModel):
         default=False,
         description="Magic feature flag that enables all features.  Note that this will only be applied to all flags when passed into [`init_feature_flags`].",
     )
-    payload_index_skip_rocksdb: Optional[bool] = Field(
-        default=True,
-        description="Skip usage of RocksDB in new immutable payload indices.  First implemented in Qdrant 1.13.5. Enabled by default in Qdrant 1.14.1.",
-    )
-    payload_index_skip_mutable_rocksdb: Optional[bool] = Field(
-        default=True,
-        description="Skip usage of RocksDB in new mutable payload indices.  First implemented in Qdrant 1.15.0. Enabled by default in Qdrant 1.16.0.",
-    )
-    payload_storage_skip_rocksdb: Optional[bool] = Field(
-        default=True,
-        description="Skip usage of RocksDB in new payload storages.  On-disk payload storages never use Gridstore.  First implemented in Qdrant 1.15.0. Enabled by default in Qdrant 1.16.0.",
-    )
     incremental_hnsw_building: Optional[bool] = Field(
         default=True, description="Use incremental HNSW building.  Enabled by default in Qdrant 1.14.1."
-    )
-    migrate_rocksdb_id_tracker: Optional[bool] = Field(
-        default=True,
-        description="Migrate RocksDB based ID trackers into file based ID tracker on start.  Enabled by default in Qdrant 1.15.0.",
-    )
-    migrate_rocksdb_vector_storage: Optional[bool] = Field(
-        default=True,
-        description="Migrate RocksDB based vector storages into new format on start.  Enabled by default in Qdrant 1.16.1.",
-    )
-    migrate_rocksdb_payload_storage: Optional[bool] = Field(
-        default=True,
-        description="Migrate RocksDB based payload storages into new format on start.  Enabled by default in Qdrant 1.16.1.",
-    )
-    migrate_rocksdb_payload_indices: Optional[bool] = Field(
-        default=True,
-        description="Migrate RocksDB based payload indices into new format on start.  Rebuilds a new payload index from scratch.  Enabled by default in Qdrant 1.16.1.",
     )
     appendable_quantization: Optional[bool] = Field(
         default=True,
         description="Use appendable quantization in appendable plain segments.  Enabled by default in Qdrant 1.16.0.",
     )
     single_file_mmap_vector_storage: Optional[bool] = Field(
+        default=True,
+        description="Use single-file mmap in-ram vector storage (InRamMmap)  Enabled by default in Qdrant 1.18.3+",
+    )
+    async_payload_storage: Optional[bool] = Field(
+        default=True,
+        description="Allow the io_uring-based payload storage implementation. When disabled, io_uring payload storage is *never* used. When enabled, payload storage backend is decided based on `storage.performance.io_uring` option and payload storage type.",
+    )
+    write_segment_manifest: Optional[bool] = Field(
         default=False,
-        description="Use single-file mmap in-ram vector storage (InRamMmap)  Enabled by default in Qdrant 1.17.1+",
+        description="Write a segment manifest (`segments_manifest.json`, next to the `segments/` directory) listing the shard&#x27;s segments and their state, so out-of-process readers can discover segments without scanning the filesystem.",
+    )
+    append_only_mutations: Optional[bool] = Field(
+        default=False,
+        description="Build new segments in append-only mode: in-place point mutations become clone-and-tombstone appends instead. Intended for testing the append-only storage path.",
+    )
+    compact_bitmask: Optional[bool] = Field(
+        default=False,
+        description="Persist write-once bitmasks in the compact `StoredBitmask` format instead of raw dense bitslices. Only gates writing: both formats are always readable.",
+    )
+    serverless_compatible: Optional[bool] = Field(
+        default=False,
+        description="Serverless-compatible deployment mode. Automatically enables [`Self::write_segment_manifest`], [`Self::append_only_mutations`] and [`Self::compact_bitmask`].  Note that this will only be applied when passed into [`init_feature_flags`].",
     )
 
 
@@ -1292,7 +1314,13 @@ class FloatIndexParams(BaseModel, extra="forbid"):
         default=None,
         description="If true - use this key to organize storage of the collection data. This option assumes that this key will be used in majority of filtered requests.",
     )
-    on_disk: Optional[bool] = Field(default=None, description="If true, store the index on disk. Default: false.")
+    on_disk: Optional[bool] = Field(
+        default=None, description="Deprecated: use `memory` instead. If true, store the index on disk. Default: false."
+    )
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Memory placement of the index. Overrides the deprecated `on_disk` flag if both are set. Default: `pinned` (`cold` if `on_disk` is set to true).",
+    )
     enable_hnsw: Optional[bool] = Field(
         default=None,
         description="Enable HNSW graph building for this payload field. If true, builds additional HNSW links (Need payload_m &gt; 0). Default: true.",
@@ -1354,7 +1382,13 @@ class GeoDistanceParams(BaseModel, extra="forbid"):
 
 class GeoIndexParams(BaseModel, extra="forbid"):
     type: "GeoIndexType" = Field(..., description="")
-    on_disk: Optional[bool] = Field(default=None, description="If true, store the index on disk. Default: false.")
+    on_disk: Optional[bool] = Field(
+        default=None, description="Deprecated: use `memory` instead. If true, store the index on disk. Default: false."
+    )
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Memory placement of the index. Overrides the deprecated `on_disk` flag if both are set. Default: `pinned` (`cold` if `on_disk` is set to true).",
+    )
     enable_hnsw: Optional[bool] = Field(
         default=None,
         description="Enable HNSW graph building for this payload field. If true, builds additional HNSW links (Need payload_m &gt; 0). Default: true.",
@@ -1419,6 +1453,9 @@ class GroupsResult(BaseModel):
 
 class GrpcTelemetry(BaseModel):
     responses: Dict[str, Dict[str, "OperationDurationStatistics"]] = Field(..., description="")
+    per_collection_responses: Optional[Dict[str, Dict[str, Dict[str, "OperationDurationStatistics"]]]] = Field(
+        default=None, description=""
+    )
 
 
 class HardwareTelemetry(BaseModel):
@@ -1480,7 +1517,11 @@ class HnswConfig(BaseModel):
     )
     on_disk: Optional[bool] = Field(
         default=None,
-        description="Store HNSW index on disk. If set to false, index will be stored in RAM. Default: false",
+        description="Deprecated: use `memory` instead. Store HNSW index on disk. If set to false, index will be stored in RAM. Default: false",
+    )
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Memory placement of the HNSW graph. Overrides the deprecated `on_disk` flag if both are set. Default: `cached` (`cold` if `on_disk` is set to true).",
     )
     payload_m: Optional[int] = Field(
         default=None,
@@ -1511,7 +1552,11 @@ class HnswConfigDiff(BaseModel, extra="forbid"):
     )
     on_disk: Optional[bool] = Field(
         default=None,
-        description="Store HNSW index on disk. If set to false, the index will be stored in RAM. Default: false",
+        description="Deprecated: use `memory` instead. Store HNSW index on disk. If set to false, the index will be stored in RAM. Default: false",
+    )
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Memory placement of the HNSW graph. Overrides the deprecated `on_disk` flag if both are set. Default: `cached` (`cold` if `on_disk` is set to true).",
     )
     payload_m: Optional[int] = Field(
         default=None,
@@ -1528,6 +1573,25 @@ class HnswGlobalConfig(BaseModel):
         default=0.3,
         description="Enable HNSW healing if the ratio of missing points is no more than this value. To disable healing completely, set this value to `0.0`.",
     )
+
+
+class IdfCorpusParams(BaseModel, extra="forbid"):
+    """
+    IDF statistics computed over the points matching a corpus filter.
+    """
+
+    corpus: "Filter" = Field(..., description="IDF statistics computed over the points matching a corpus filter.")
+
+
+class IdfScope(str, Enum):
+    """
+    Named IDF scope without a corpus filter.
+    """
+
+    def __str__(self) -> str:
+        return str(self.value)
+
+    GLOBAL = "global"
 
 
 class Image(BaseModel, extra="forbid"):
@@ -1635,68 +1699,68 @@ class InlineResponse20010(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
-    result: Optional["OptimizationsResponse"] = Field(default=None, description="")
+    result: Optional["CollectionClusterInfo"] = Field(default=None, description="")
 
 
 class InlineResponse20011(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
-    result: Optional["CollectionsAliasesResponse"] = Field(default=None, description="")
+    result: Optional["OptimizationsResponse"] = Field(default=None, description="")
 
 
 class InlineResponse20012(BaseModel):
+    usage: Optional["Usage"] = Field(default=None, description="")
+    time: Optional[float] = Field(default=None, description="Time spent to process this request")
+    status: Optional[str] = Field(default=None, description="")
+    result: Optional["CollectionsAliasesResponse"] = Field(default=None, description="")
+
+
+class InlineResponse20013(BaseModel):
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
     result: Optional[bool] = Field(default=None, description="")
 
 
-class InlineResponse20013(BaseModel):
+class InlineResponse20014(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
     result: Optional[List["SnapshotDescription"]] = Field(default=None, description="")
 
 
-class InlineResponse20014(BaseModel):
+class InlineResponse20015(BaseModel):
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
     result: Optional["SnapshotDescription"] = Field(default=None, description="")
-
-
-class InlineResponse20015(BaseModel):
-    usage: Optional["Usage"] = Field(default=None, description="")
-    time: Optional[float] = Field(default=None, description="Time spent to process this request")
-    status: Optional[str] = Field(default=None, description="")
-    result: Optional["Record"] = Field(default=None, description="")
 
 
 class InlineResponse20016(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
-    result: Optional[List["Record"]] = Field(default=None, description="")
+    result: Optional["Record"] = Field(default=None, description="")
 
 
 class InlineResponse20017(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
-    result: Optional[List["UpdateResult"]] = Field(default=None, description="")
+    result: Optional[List["Record"]] = Field(default=None, description="")
 
 
 class InlineResponse20018(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
-    result: Optional["ScrollResult"] = Field(default=None, description="")
+    result: Optional[List["UpdateResult"]] = Field(default=None, description="")
 
 
 class InlineResponse20019(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
-    result: Optional[List["ScoredPoint"]] = Field(default=None, description="")
+    result: Optional["ScrollResult"] = Field(default=None, description="")
 
 
 class InlineResponse2002(BaseModel):
@@ -1710,52 +1774,45 @@ class InlineResponse20020(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
-    result: Optional[List[List["ScoredPoint"]]] = Field(default=None, description="")
+    result: Optional["CountResult"] = Field(default=None, description="")
 
 
 class InlineResponse20021(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
-    result: Optional["GroupsResult"] = Field(default=None, description="")
+    result: Optional["FacetResponse"] = Field(default=None, description="")
 
 
 class InlineResponse20022(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
-    result: Optional["CountResult"] = Field(default=None, description="")
+    result: Optional["QueryResponse"] = Field(default=None, description="")
 
 
 class InlineResponse20023(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
-    result: Optional["FacetResponse"] = Field(default=None, description="")
+    result: Optional[List["QueryResponse"]] = Field(default=None, description="")
 
 
 class InlineResponse20024(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
-    result: Optional["QueryResponse"] = Field(default=None, description="")
+    result: Optional["GroupsResult"] = Field(default=None, description="")
 
 
 class InlineResponse20025(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
-    result: Optional[List["QueryResponse"]] = Field(default=None, description="")
-
-
-class InlineResponse20026(BaseModel):
-    usage: Optional["Usage"] = Field(default=None, description="")
-    time: Optional[float] = Field(default=None, description="Time spent to process this request")
-    status: Optional[str] = Field(default=None, description="")
     result: Optional["SearchMatrixPairsResponse"] = Field(default=None, description="")
 
 
-class InlineResponse20027(BaseModel):
+class InlineResponse20026(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
@@ -1815,35 +1872,35 @@ class InlineResponse2005(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
-    result: Optional["CollectionsResponse"] = Field(default=None, description="")
+    result: Optional["QuotaStatus"] = Field(default=None, description="")
 
 
 class InlineResponse2006(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
-    result: Optional["CollectionInfo"] = Field(default=None, description="")
+    result: Optional["CollectionsResponse"] = Field(default=None, description="")
 
 
 class InlineResponse2007(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
-    result: Optional["UpdateResult"] = Field(default=None, description="")
+    result: Optional["CollectionInfo"] = Field(default=None, description="")
 
 
 class InlineResponse2008(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
-    result: Optional["CollectionExistence"] = Field(default=None, description="")
+    result: Optional["UpdateResult"] = Field(default=None, description="")
 
 
 class InlineResponse2009(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
-    result: Optional["CollectionClusterInfo"] = Field(default=None, description="")
+    result: Optional["CollectionExistence"] = Field(default=None, description="")
 
 
 class InlineResponse202(BaseModel):
@@ -1860,7 +1917,11 @@ class IntegerIndexParams(BaseModel, extra="forbid"):
         description="If true - use this key to organize storage of the collection data. This option assumes that this key will be used in majority of filtered requests. Default is false.",
     )
     on_disk: Optional[bool] = Field(
-        default=None, description="If true, store the index on disk. Default: false. Default is false."
+        default=None, description="Deprecated: use `memory` instead. If true, store the index on disk. Default: false."
+    )
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Memory placement of the index. Overrides the deprecated `on_disk` flag if both are set. Default: `pinned` (`cold` if `on_disk` is set to true).",
     )
     enable_hnsw: Optional[bool] = Field(
         default=None,
@@ -1870,6 +1931,18 @@ class IntegerIndexParams(BaseModel, extra="forbid"):
 
 class IntegerIndexType(str, Enum):
     INTEGER = "integer"
+
+
+class IoBackend(str, Enum):
+    """
+    Universal I/O backend that is used to read files.  Decided when the component is opened based on `storage.performance.io_uring` option, component memory placement and kernel io_uring support.  Options:  * `Mmap` - Reads are served by the page cache through a memory mapping.  * `IoUring` - Reads are submitted to the kernel with io_uring.
+    """
+
+    def __str__(self) -> str:
+        return str(self.value)
+
+    MMAP = "mmap"
+    IO_URING = "io_uring"
 
 
 class IsEmptyCondition(BaseModel, extra="forbid"):
@@ -1893,10 +1966,20 @@ class KeywordIndexParams(BaseModel, extra="forbid"):
     is_tenant: Optional[bool] = Field(
         default=None, description="If true - used for tenant optimization. Default: false."
     )
-    on_disk: Optional[bool] = Field(default=None, description="If true, store the index on disk. Default: false.")
+    on_disk: Optional[bool] = Field(
+        default=None, description="Deprecated: use `memory` instead. If true, store the index on disk. Default: false."
+    )
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Memory placement of the index. Overrides the deprecated `on_disk` flag if both are set. Default: `pinned` (`cold` if `on_disk` is set to true).",
+    )
     enable_hnsw: Optional[bool] = Field(
         default=None,
         description="Enable HNSW graph building for this payload field. If true, builds additional HNSW links (Need payload_m &gt; 0). Default: true.",
+    )
+    prefix: Optional[bool] = Field(
+        default=None,
+        description="If true, enable prefix matching (`match: { 'prefix': ... }`) on this field. Default: false.",
     )
 
 
@@ -2003,6 +2086,39 @@ class LookupLocation(BaseModel, extra="forbid"):
     )
 
 
+class LowMemoryModeOneOf(str, Enum):
+    """
+    No special handling. Every component loads as persisted.
+    """
+
+    def __str__(self) -> str:
+        return str(self.value)
+
+    DISABLED = "disabled"
+
+
+class LowMemoryModeOneOf1(str, Enum):
+    """
+    Load RAM-friendly components as their on-disk variants where possible:  * Quantization is loaded as if `always_ram = false`. * Payload field indexes are loaded as if `on_disk = true`. * Payload storage is loaded as the mmap variant (lazy populate).
+    """
+
+    def __str__(self) -> str:
+        return str(self.value)
+
+    NO_RESIDENT = "no_resident"
+
+
+class LowMemoryModeOneOf2(str, Enum):
+    """
+    Same as [`LowMemoryMode::NoResident`], plus mmap page population is skipped on load (for original vectors, HNSW graph and payload storage).
+    """
+
+    def __str__(self) -> str:
+        return str(self.value)
+
+    NO_POPULATE = "no_populate"
+
+
 class MatchAny(BaseModel, extra="forbid"):
     """
     Exact match on any of the given values
@@ -2027,6 +2143,17 @@ class MatchPhrase(BaseModel, extra="forbid"):
     """
 
     phrase: str = Field(..., description="Full-text phrase match of the string.")
+
+
+class MatchPrefix(BaseModel, extra="forbid"):
+    """
+    Match keyword values that start with the given string.  Byte-wise (hence, for valid UTF-8, character-wise) and case-sensitive, consistent with exact keyword matching. Served efficiently by a keyword index created with the `prefix` option.
+    """
+
+    prefix: str = Field(
+        ...,
+        description="Match keyword values that start with the given string.  Byte-wise (hence, for valid UTF-8, character-wise) and case-sensitive, consistent with exact keyword matching. Served efficiently by a keyword index created with the `prefix` option.",
+    )
 
 
 class MatchText(BaseModel, extra="forbid"):
@@ -2055,6 +2182,19 @@ class MatchValue(BaseModel, extra="forbid"):
 
 class MaxOptimizationThreadsSetting(str, Enum):
     AUTO = "auto"
+
+
+class Memory(str, Enum):
+    """
+    Memory placement of a component&#x27;s data.  Data is always persisted on disk regardless of this setting; it only controls how the data is held in RAM.  Options:  * `Cold` - Data is not pre-loaded from disk to RAM. Preferred for rarely queried components or components larger than RAM size. First request might be slow, but data is cached with usage.  * `Cached` - Data is pre-loaded into disk-cache RAM on start. First request is fast, but data may be evicted if there is not enough memory and some other component&#x27;s data is used more frequently.  * `Pinned` - Data is loaded in RAM and never evicted. First request is fast, but the component must fit in RAM at all times. Recommended for frequently queried small components like quantized vectors or primary indexes.
+    """
+
+    def __str__(self) -> str:
+        return str(self.value)
+
+    COLD = "cold"
+    CACHED = "cached"
+    PINNED = "pinned"
 
 
 class MemoryTelemetry(BaseModel):
@@ -2148,24 +2288,6 @@ class NaiveFeedbackStrategyParams(BaseModel, extra="forbid"):
     c: float = Field(..., description="")
 
 
-class NamedSparseVector(BaseModel, extra="forbid"):
-    """
-    Sparse vector data with name
-    """
-
-    name: str = Field(..., description="Name of vector data")
-    vector: "SparseVector" = Field(..., description="Sparse vector data with name")
-
-
-class NamedVector(BaseModel, extra="forbid"):
-    """
-    Dense vector data with name
-    """
-
-    name: str = Field(..., description="Name of vector data")
-    vector: List[float] = Field(..., description="Vector data")
-
-
 class NearestQuery(BaseModel, extra="forbid"):
     nearest: "VectorInput" = Field(..., description="")
     mmr: Optional["Mmr"] = Field(
@@ -2189,6 +2311,17 @@ class Nested(BaseModel, extra="forbid"):
 
 class NestedCondition(BaseModel, extra="forbid"):
     nested: "Nested" = Field(..., description="")
+
+
+class NoStemmer(str, Enum):
+    """
+    Tag selecting the explicit 'no stemming' algorithm.
+    """
+
+    def __str__(self) -> str:
+        return str(self.value)
+
+    NONE = "none"
 
 
 class OperationDurationStatistics(BaseModel):
@@ -2264,12 +2397,12 @@ class OptimizerTelemetry(BaseModel):
 
 
 class OptimizersConfig(BaseModel):
-    deleted_threshold: float = Field(
-        ...,
+    deleted_threshold: Optional[float] = Field(
+        default=0.2,
         description="The minimal fraction of deleted vectors in a segment, required to perform segment optimization",
     )
-    vacuum_min_vector_number: int = Field(
-        ..., description="The minimal number of vectors in a segment, required to perform segment optimization"
+    vacuum_min_vector_number: Optional[int] = Field(
+        default=1000, description="The minimal number of vectors in a segment, required to perform segment optimization"
     )
     default_segment_number: int = Field(
         ...,
@@ -2294,7 +2427,7 @@ class OptimizersConfig(BaseModel):
     )
     prevent_unoptimized: Optional[bool] = Field(
         default=None,
-        description="If this option is set, service will try to prevent creation of large unoptimized segments. When enabled, updates may be blocked at request level if there are unoptimized segments larger than indexing threshold. Updates will be resumed when optimization is completed and segments are optimized below the threshold. Using this option may lead to increased delay between submitting an update and its application. Default is disabled.",
+        description="If enabled, the service will try to prevent the creation of large unoptimized segments. When enabled, new points written to segments larger than the indexing threshold are stored as 'deferred points': they are persisted in the WAL and segments, but excluded from read/search results until the corresponding segments are optimized (e.g. indexed, quantized, or moved to mmap storage). Update requests with `wait=true` will only return after the deferred points become visible, which may significantly increase the perceived latency between submitting an update and its completion. Update requests with `wait=false` are not affected. Default is disabled.",
     )
 
 
@@ -2329,7 +2462,7 @@ class OptimizersConfigDiff(BaseModel, extra="forbid"):
     )
     prevent_unoptimized: Optional[bool] = Field(
         default=None,
-        description="If this option is set, service will try to prevent creation of large unoptimized segments. When enabled, updates may be blocked at request level if there are unoptimized segments larger than indexing threshold. Updates will be resumed when optimization is completed and segments are optimized below the threshold. Using this option may lead to increased delay between submitting an update and its application. Default is disabled.",
+        description="If enabled, the service will try to prevent the creation of large unoptimized segments. When enabled, new points written to segments larger than the indexing threshold are stored as 'deferred points': they are persisted in the WAL and segments, but excluded from read/search results until the corresponding segments are optimized (e.g. indexed, quantized, or moved to mmap storage). Update requests with `wait=true` will only return after the deferred points become visible, which may significantly increase the perceived latency between submitting an update and its completion. Update requests with `wait=false` are not affected. Default is disabled.",
     )
 
 
@@ -2450,25 +2583,24 @@ class PayloadEncryptedReadPolicy(BaseModel, extra="forbid"):
     )
 
 
+class PayloadStorageParams(BaseModel, extra="forbid"):
+    """
+    Params of the payload storage
+    """
+
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Memory placement of the payload storage. Overrides the deprecated `on_disk_payload` flag if both are set. `pinned` is not supported for payload storage. Default: `cold` (`cached` if `on_disk_payload` is set to false).",
+    )
+
+
 class PayloadStorageTypeOneOf(BaseModel):
-    type: Literal[
-        "in_memory",
-    ] = Field(..., description="")
-
-
-class PayloadStorageTypeOneOf1(BaseModel):
-    type: Literal[
-        "on_disk",
-    ] = Field(..., description="")
-
-
-class PayloadStorageTypeOneOf2(BaseModel):
     type: Literal[
         "mmap",
     ] = Field(..., description="")
 
 
-class PayloadStorageTypeOneOf3(BaseModel):
+class PayloadStorageTypeOneOf1(BaseModel):
     type: Literal[
         "in_ram_mmap",
     ] = Field(..., description="")
@@ -2488,6 +2620,24 @@ class PeerMetadata(BaseModel):
     """
 
     version: str = Field(..., description="Peer Qdrant version")
+
+
+class PeerQuotaUsage(BaseModel):
+    """
+    What one peer reports about the quota it is enforcing.
+    """
+
+    exceeded: bool = Field(
+        ...,
+        description="Whether this peer is at or over one of the enforced limits, and so is currently refusing updates. Always false while the quota is disabled.",
+    )
+    resident_memory_percent: Optional[int] = Field(
+        default=None,
+        description="Resident memory of this node&#x27;s process, as a percentage of the memory available to it (cgroup limit if one applies, else total system memory).",
+    )
+    disk_usage_percent: Optional[int] = Field(
+        default=None, description="Used space of this node&#x27;s storage filesystem, as a percentage of its capacity."
+    )
 
 
 class PendingOptimization(BaseModel):
@@ -2595,7 +2745,11 @@ class ProductQuantization(BaseModel, extra="forbid"):
 
 class ProductQuantizationConfig(BaseModel, extra="forbid"):
     compression: "CompressionRatio" = Field(..., description="")
-    always_ram: Optional[bool] = Field(default=None, description="")
+    always_ram: Optional[bool] = Field(default=None, description="Deprecated: use `memory` instead.")
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Memory placement of quantized vectors. Overrides the deprecated `always_ram` flag if both are set. Default: follow the memory placement of the original vector storage.",
+    )
 
 
 class ProgressTree(BaseModel):
@@ -2624,7 +2778,7 @@ class QuantizationSearchParams(BaseModel, extra="forbid"):
     )
     oversampling: Optional[float] = Field(
         default=None,
-        description="Oversampling factor for quantization. Default is 1.0.  Defines how many extra vectors should be pre-selected using quantized index, and then re-scored using original vectors.  For example, if `oversampling` is 2.4 and `limit` is 100, then 240 vectors will be pre-selected using quantized index, and then top-100 will be returned after re-scoring.",
+        description="Oversampling factor for quantization. Default is 1.0.  Defines how many extra vectors should be preselected using quantized index, and then re-scored using original vectors.  For example, if `oversampling` is 2.4 and `limit` is 100, then 240 vectors will be preselected using quantized index, and then top-100 will be returned after re-scoring.",
     )
 
 
@@ -2715,6 +2869,89 @@ class QueryResponse(BaseModel):
     points: List["ScoredPoint"] = Field(..., description="")
 
 
+class QuotaConfig(BaseModel, extra="forbid"):
+    """
+    Cluster-wide limits on node resources.  An unset limit means the corresponding resource is not capped. Limits are only enforced while `enabled` is true.
+    """
+
+    enabled: Optional[bool] = Field(default=False, description="Whether the limits below are enforced.")
+    max_resident_memory_percent: Optional[int] = Field(
+        default=None,
+        description="Reject memory-consuming updates once process resident memory reaches this percentage of total system memory (or of the cgroup limit, if one applies).",
+    )
+    max_disk_usage_percent: Optional[int] = Field(
+        default=None,
+        description="Reject disk-consuming updates once the filesystem hosting the storage directory is filled to this percentage of its capacity.",
+    )
+    release_margin_percent: Optional[int] = Field(
+        default=None,
+        description="How many percentage points below its limit a resource has to fall before this node starts accepting work again.  Without a margin, a resource resting on its limit crosses it in both directions on the noise between two readings, putting the node in and out of service each time — and restarting a shard recovery with it. Raise it where usage is volatile; `0` disables the margin and releases as soon as usage is back under the limit.  Unset leaves the built-in default in force, so a config written today does not pin a number that a later release may want to revise.",
+    )
+
+
+class QuotaExceeded(BaseModel):
+    """
+    Which of the enforced limits a node is currently refusing work over.  Reported per resource because they are freed by different actions: disk by deleting or optimizing, memory by unloading. A single flag would not say which one to go and fix.  `true` outlasts the reading that caused it: a resource that reaches its limit stays flagged until it has fallen a margin below, so that one resting near the limit does not flip the node in and out of service. Expect to see it set while the reported utilization is already back under the configured limit.  A field is `null` when the node is not enforcing that resource — the quota is disabled, no limit is set for it, or it cannot be measured here. That is deliberately distinct from `false`: a resource that can never trip must not be reported as one that is within its limits, or it invites an alert that can never fire.
+    """
+
+    resident_memory: Optional[bool] = Field(
+        default=None,
+        description="Which of the enforced limits a node is currently refusing work over.  Reported per resource because they are freed by different actions: disk by deleting or optimizing, memory by unloading. A single flag would not say which one to go and fix.  `true` outlasts the reading that caused it: a resource that reaches its limit stays flagged until it has fallen a margin below, so that one resting near the limit does not flip the node in and out of service. Expect to see it set while the reported utilization is already back under the configured limit.  A field is `null` when the node is not enforcing that resource — the quota is disabled, no limit is set for it, or it cannot be measured here. That is deliberately distinct from `false`: a resource that can never trip must not be reported as one that is within its limits, or it invites an alert that can never fire.",
+    )
+    disk_usage: Optional[bool] = Field(
+        default=None,
+        description="Which of the enforced limits a node is currently refusing work over.  Reported per resource because they are freed by different actions: disk by deleting or optimizing, memory by unloading. A single flag would not say which one to go and fix.  `true` outlasts the reading that caused it: a resource that reaches its limit stays flagged until it has fallen a margin below, so that one resting near the limit does not flip the node in and out of service. Expect to see it set while the reported utilization is already back under the configured limit.  A field is `null` when the node is not enforcing that resource — the quota is disabled, no limit is set for it, or it cannot be measured here. That is deliberately distinct from `false`: a resource that can never trip must not be reported as one that is within its limits, or it invites an alert that can never fire.",
+    )
+
+
+class QuotaStatus(BaseModel):
+    """
+    Quota configuration in effect, and how close each peer is to it.  The configuration is cluster-wide; the utilization is not. `usage` is the node that served the request, and `peers` is what every peer that answered reports about itself — memory and disk are node-local, so one peer being under its limit says nothing about the others.
+    """
+
+    config: "QuotaConfig" = Field(
+        ...,
+        description="Quota configuration in effect, and how close each peer is to it.  The configuration is cluster-wide; the utilization is not. `usage` is the node that served the request, and `peers` is what every peer that answered reports about itself — memory and disk are node-local, so one peer being under its limit says nothing about the others.",
+    )
+    usage: "QuotaUsage" = Field(
+        ...,
+        description="Quota configuration in effect, and how close each peer is to it.  The configuration is cluster-wide; the utilization is not. `usage` is the node that served the request, and `peers` is what every peer that answered reports about itself — memory and disk are node-local, so one peer being under its limit says nothing about the others.",
+    )
+    peers: Optional[Dict[str, "PeerQuotaUsage"]] = Field(
+        default=None,
+        description="Utilization reported by each peer, keyed by peer ID, including the one that served the request.  Only peers that answered are listed: a peer missing from the map could not be reached, which is itself worth seeing. Absent entirely outside distributed mode, where there are no peers to ask.",
+    )
+
+
+class QuotaTelemetry(BaseModel):
+    """
+    What a node reports about the quota it is enforcing.  Carries the verdict rather than the raw utilization, because the point of reporting it is to know whether this node is currently refusing writes — which depends on the limits as well as the readings.
+    """
+
+    config: "QuotaConfig" = Field(
+        ...,
+        description="What a node reports about the quota it is enforcing.  Carries the verdict rather than the raw utilization, because the point of reporting it is to know whether this node is currently refusing writes — which depends on the limits as well as the readings.",
+    )
+    exceeded: "QuotaExceeded" = Field(
+        ...,
+        description="What a node reports about the quota it is enforcing.  Carries the verdict rather than the raw utilization, because the point of reporting it is to know whether this node is currently refusing writes — which depends on the limits as well as the readings.",
+    )
+
+
+class QuotaUsage(BaseModel):
+    """
+    Utilization of the quota-managed resources **on this node alone** — memory and disk are node-local, so a peer under its limit says nothing about the rest of the cluster.  A field is `null` when the platform does not expose the underlying stat.
+    """
+
+    resident_memory_percent: Optional[int] = Field(
+        default=None,
+        description="Resident memory of this node&#x27;s process, as a percentage of the memory available to it (cgroup limit if one applies, else total system memory).",
+    )
+    disk_usage_percent: Optional[int] = Field(
+        default=None, description="Used space of this node&#x27;s storage filesystem, as a percentage of its capacity."
+    )
+
+
 class RaftInfo(BaseModel):
     """
     Summary information about the current raft state
@@ -2759,47 +2996,6 @@ class ReadConsistencyType(str, Enum):
     ALL = "all"
 
 
-class RecommendGroupsRequest(BaseModel, extra="forbid"):
-    shard_key: Optional["ShardKeySelector"] = Field(
-        default=None,
-        description="Specify in which shards to look for the points, if not specified - look in all shards",
-    )
-    positive: Optional[List["RecommendExample"]] = Field(default=[], description="Look for vectors closest to those")
-    negative: Optional[List["RecommendExample"]] = Field(default=[], description="Try to avoid vectors like this")
-    strategy: Optional["RecommendStrategy"] = Field(
-        default=None, description="How to use positive and negative examples to find the results"
-    )
-    filter: Optional["Filter"] = Field(default=None, description="Look only for points which satisfies this conditions")
-    params: Optional["SearchParams"] = Field(default=None, description="Additional search params")
-    with_payload: Optional["WithPayloadInterface"] = Field(
-        default=None, description="Select which payload to return with the response. Default is false."
-    )
-    with_vector: Optional["WithVector"] = Field(
-        default=None, description="Options for specifying which vectors to include into response. Default is false."
-    )
-    score_threshold: Optional[float] = Field(
-        default=None,
-        description="Define a minimal score threshold for the result. If defined, less similar results will not be returned. Score of the returned result might be higher or smaller than the threshold depending on the Distance function used. E.g. for cosine similarity only higher scores will be returned.",
-    )
-    using: Optional["UsingVector"] = Field(
-        default=None,
-        description="Define which vector to use for recommendation, if not specified - try to use default vector",
-    )
-    lookup_from: Optional["LookupLocation"] = Field(
-        default=None,
-        description="The location used to lookup vectors. If not specified - use current collection. Note: the other collection should have the same vector size as the current collection",
-    )
-    group_by: str = Field(
-        ...,
-        description="Payload field to group by, must be a string or number field. If the field contains more than 1 value, all values will be used for grouping. One point can be in multiple groups.",
-    )
-    group_size: int = Field(..., description="Maximum amount of points to return per group")
-    limit: int = Field(..., description="Maximum amount of groups to return")
-    with_lookup: Optional["WithLookupInterface"] = Field(
-        default=None, description="Look for points in another collection using the group ids"
-    )
-
-
 class RecommendInput(BaseModel, extra="forbid"):
     positive: Optional[List["VectorInput"]] = Field(
         default=None, description="Look for vectors closest to the vectors from these points"
@@ -2814,51 +3010,6 @@ class RecommendInput(BaseModel, extra="forbid"):
 
 class RecommendQuery(BaseModel, extra="forbid"):
     recommend: "RecommendInput" = Field(..., description="")
-
-
-class RecommendRequest(BaseModel, extra="forbid"):
-    """
-    Recommendation request. Provides positive and negative examples of the vectors, which can be ids of points that are already stored in the collection, raw vectors, or even ids and vectors combined.  Service should look for the points which are closer to positive examples and at the same time further to negative examples. The concrete way of how to compare negative and positive distances is up to the `strategy` chosen.
-    """
-
-    shard_key: Optional["ShardKeySelector"] = Field(
-        default=None,
-        description="Specify in which shards to look for the points, if not specified - look in all shards",
-    )
-    positive: Optional[List["RecommendExample"]] = Field(default=[], description="Look for vectors closest to those")
-    negative: Optional[List["RecommendExample"]] = Field(default=[], description="Try to avoid vectors like this")
-    strategy: Optional["RecommendStrategy"] = Field(
-        default=None, description="How to use positive and negative examples to find the results"
-    )
-    filter: Optional["Filter"] = Field(default=None, description="Look only for points which satisfies this conditions")
-    params: Optional["SearchParams"] = Field(default=None, description="Additional search params")
-    limit: int = Field(..., description="Max number of result to return")
-    offset: Optional[int] = Field(
-        default=None,
-        description="Offset of the first result to return. May be used to paginate results. Note: large offset values may cause performance issues.",
-    )
-    with_payload: Optional["WithPayloadInterface"] = Field(
-        default=None, description="Select which payload to return with the response. Default is false."
-    )
-    with_vector: Optional["WithVector"] = Field(
-        default=None, description="Options for specifying which vectors to include into response. Default is false."
-    )
-    score_threshold: Optional[float] = Field(
-        default=None,
-        description="Define a minimal score threshold for the result. If defined, less similar results will not be returned. Score of the returned result might be higher or smaller than the threshold depending on the Distance function used. E.g. for cosine similarity only higher scores will be returned.",
-    )
-    using: Optional["UsingVector"] = Field(
-        default=None,
-        description="Define which vector to use for recommendation, if not specified - try to use default vector",
-    )
-    lookup_from: Optional["LookupLocation"] = Field(
-        default=None,
-        description="The location used to lookup vectors. If not specified - use current collection. Note: the other collection should have the same vector size as the current collection",
-    )
-
-
-class RecommendRequestBatch(BaseModel, extra="forbid"):
-    searches: List["RecommendRequest"] = Field(..., description="")
 
 
 class RecommendStrategy(str, Enum):
@@ -3041,8 +3192,17 @@ class RunningEnvironmentTelemetry(BaseModel):
     distribution_version: Optional[str] = Field(default=None, description="")
     is_docker: bool = Field(..., description="")
     cores: Optional[int] = Field(default=None, description="")
-    ram_size: Optional[int] = Field(default=None, description="")
-    disk_size: Optional[int] = Field(default=None, description="")
+    cpu_cores_used: Optional[float] = Field(
+        default=None,
+        description="Average number of CPU cores used by this process over roughly the last two seconds. `None` on unsupported platforms, before two samples are collected, or on transient failures reading process CPU time.",
+    )
+    ram_size: Optional[int] = Field(
+        default=None, description="Effective total memory for this process in KiB (cgroup limit or host RAM)."
+    )
+    disk_size: Optional[int] = Field(
+        default=None,
+        description="Size in KiB of the filesystem hosting Qdrant&#x27;s /storage path (if not available, fallback to host disk size)",
+    )
     cpu_flags: str = Field(..., description="")
     cpu_endian: Optional["CpuEndian"] = Field(default=None, description="")
     gpu_devices: Optional[List["GpuDeviceTelemetry"]] = Field(default=None, description="")
@@ -3068,7 +3228,11 @@ class ScalarQuantizationConfig(BaseModel, extra="forbid"):
     )
     always_ram: Optional[bool] = Field(
         default=None,
-        description="If true - quantized vectors always will be stored in RAM, ignoring the config of main storage",
+        description="Deprecated: use `memory` instead. If true - quantized vectors always will be stored in RAM, ignoring the config of main storage",
+    )
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Memory placement of quantized vectors. Overrides the deprecated `always_ram` flag if both are set. Default: follow the memory placement of the original vector storage.",
     )
 
 
@@ -3121,35 +3285,6 @@ class ScrollResult(BaseModel):
     points: List["Record"] = Field(..., description="List of retrieved points")
     next_page_offset: Optional["ExtendedPointId"] = Field(
         default=None, description="Offset which should be used to retrieve a next page result"
-    )
-
-
-class SearchGroupsRequest(BaseModel, extra="forbid"):
-    shard_key: Optional["ShardKeySelector"] = Field(
-        default=None,
-        description="Specify in which shards to look for the points, if not specified - look in all shards",
-    )
-    vector: "NamedVectorStruct" = Field(..., description="")
-    filter: Optional["Filter"] = Field(default=None, description="Look only for points which satisfies this conditions")
-    params: Optional["SearchParams"] = Field(default=None, description="Additional search params")
-    with_payload: Optional["WithPayloadInterface"] = Field(
-        default=None, description="Select which payload to return with the response. Default is false."
-    )
-    with_vector: Optional["WithVector"] = Field(
-        default=None, description="Options for specifying which vectors to include into response. Default is false."
-    )
-    score_threshold: Optional[float] = Field(
-        default=None,
-        description="Define a minimal score threshold for the result. If defined, less similar results will not be returned. Score of the returned result might be higher or smaller than the threshold depending on the Distance function used. E.g. for cosine similarity only higher scores will be returned.",
-    )
-    group_by: str = Field(
-        ...,
-        description="Payload field to group by, must be a string or number field. If the field contains more than 1 value, all values will be used for grouping. One point can be in multiple groups.",
-    )
-    group_size: int = Field(..., description="Maximum amount of points to return per group")
-    limit: int = Field(..., description="Maximum amount of groups to return")
-    with_lookup: Optional["WithLookupInterface"] = Field(
-        default=None, description="Look for points in another collection using the group ids"
     )
 
 
@@ -3209,42 +3344,20 @@ class SearchParams(BaseModel, extra="forbid"):
         description="If enabled, the engine will only perform search among indexed or small segments. Using this option prevents slow searches in case of delayed index, but does not guarantee that all uploaded vectors will be included in search results",
     )
     acorn: Optional["AcornSearchParams"] = Field(default=None, description="ACORN search params")
+    idf: Optional["IdfParams"] = Field(
+        default=None,
+        description="Which population sparse vector IDF statistics are computed over. By default (or with explicit `&quot;global&quot;`) statistics are collection-wide. Only applicable to sparse vectors with the IDF modifier enabled.",
+    )
 
 
-class SearchRequest(BaseModel, extra="forbid"):
+class SearchThreadPoolTelemetry(BaseModel):
     """
-    Search request. Holds all conditions and parameters for the search of most similar points by vector similarity given the filtering restrictions.
+    Live snapshot of the adaptive search routing.  `mode` is the runtime currently selected by [`SearchMode`]; `high_cpu_threads` and `high_io_threads` are the blocking-thread budgets of the two underlying runtimes that the adaptive handle routes between.
     """
 
-    shard_key: Optional["ShardKeySelector"] = Field(
-        default=None,
-        description="Specify in which shards to look for the points, if not specified - look in all shards",
-    )
-    vector: "NamedVectorStruct" = Field(
-        ...,
-        description="Search request. Holds all conditions and parameters for the search of most similar points by vector similarity given the filtering restrictions.",
-    )
-    filter: Optional["Filter"] = Field(default=None, description="Look only for points which satisfies this conditions")
-    params: Optional["SearchParams"] = Field(default=None, description="Additional search params")
-    limit: int = Field(..., description="Max number of result to return")
-    offset: Optional[int] = Field(
-        default=None,
-        description="Offset of the first result to return. May be used to paginate results. Note: large offset values may cause performance issues.",
-    )
-    with_payload: Optional["WithPayloadInterface"] = Field(
-        default=None, description="Select which payload to return with the response. Default is false."
-    )
-    with_vector: Optional["WithVector"] = Field(
-        default=None, description="Options for specifying which vectors to include into response. Default is false."
-    )
-    score_threshold: Optional[float] = Field(
-        default=None,
-        description="Define a minimal score threshold for the result. If defined, less similar results will not be returned. Score of the returned result might be higher or smaller than the threshold depending on the Distance function used. E.g. for cosine similarity only higher scores will be returned.",
-    )
-
-
-class SearchRequestBatch(BaseModel, extra="forbid"):
-    searches: List["SearchRequest"] = Field(..., description="")
+    mode: str = Field(..., description="Currently active mode (`high_cpu` or `high_io`).")
+    high_cpu_threads: int = Field(..., description="Blocking-thread count of the high-CPU runtime.")
+    high_io_threads: int = Field(..., description="Blocking-thread count of the high-IO runtime.")
 
 
 class SegmentConfig(BaseModel):
@@ -3262,6 +3375,8 @@ class SegmentInfo(BaseModel):
     segment_type: "SegmentType" = Field(..., description="Aggregated information about segment")
     num_vectors: int = Field(..., description="Aggregated information about segment")
     num_points: int = Field(..., description="Aggregated information about segment")
+    num_deferred_points: Optional[int] = Field(default=None, description="Aggregated information about segment")
+    num_deleted_deferred_points: Optional[int] = Field(default=None, description="Aggregated information about segment")
     num_indexed_vectors: int = Field(..., description="Aggregated information about segment")
     num_deleted_vectors: int = Field(..., description="Aggregated information about segment")
     vectors_size_bytes: int = Field(
@@ -3276,6 +3391,14 @@ class SegmentInfo(BaseModel):
     is_appendable: bool = Field(..., description="Aggregated information about segment")
     index_schema: Dict[str, "PayloadIndexInfo"] = Field(..., description="Aggregated information about segment")
     vector_data: Dict[str, "VectorDataInfo"] = Field(..., description="Aggregated information about segment")
+    payload_storage_io_backend: Optional["IoBackend"] = Field(
+        default=None,
+        description="Universal I/O backend that payload storage reads files with. Absent if payload storage does not support configurable backends or only supports a single backend type.",
+    )
+    deferred_internal_id: Optional[int] = Field(
+        default=None,
+        description="Internal ID from which points are deferred (hidden from reads). Only set for appendable segments.",
+    )
 
 
 class SegmentTelemetry(BaseModel):
@@ -3421,11 +3544,35 @@ class ShardTransferMethod(str, Enum):
 class ShardUpdateQueueInfo(BaseModel):
     length: int = Field(..., description="Number of elements in the queue")
     op_num: Optional[int] = Field(default=None, description="last operation number processed")
+    deferred_points: Optional[int] = Field(
+        default=None,
+        description="Number of points that are deferred (i.e hidden from search as they&#x27;re not yet optimized).",
+    )
 
 
 class ShardingMethod(str, Enum):
     AUTO = "auto"
     CUSTOM = "custom"
+
+
+class Slice(BaseModel, extra="forbid"):
+    """
+    One of `total` disjoint deterministic slices of the id space.  A point belongs to the slice iff `hash(id) % total == index`, where `hash` is SipHash-2-4 with a zero key over the canonical id bytes: 8 little-endian bytes for numeric ids, the 16 RFC 4122 bytes for UUIDs. For a fixed `total`, slices `0..total` are disjoint and together cover all points; membership is uniform regardless of the id scheme and stable across queries, segments, platforms and Qdrant versions.  Slices with different `total` values are correlated (same hash, no salt): e.g. slice `0` of `total: 4` is a strict subset of slice `0` of `total: 2`. This keeps a smaller sample contained in a larger one.
+    """
+
+    total: int = Field(..., description="Total number of disjoint slices the id space is split into")
+    index: int = Field(..., description="Which slice to select, must be in `0..total`")
+
+
+class SliceCondition(BaseModel, extra="forbid"):
+    """
+    Select points that fall into one of `total` disjoint deterministic slices of the id space, for parallel scans and reproducible sampling.
+    """
+
+    slice: "Slice" = Field(
+        ...,
+        description="Select points that fall into one of `total` disjoint deterministic slices of the id space, for parallel scans and reproducible sampling.",
+    )
 
 
 class SnapshotDescription(BaseModel):
@@ -3523,6 +3670,10 @@ class SparseIndexConfig(BaseModel):
     datatype: Optional["VectorStorageDatatype"] = Field(
         default=None, description="Datatype used to store weights in the index."
     )
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Requested memory placement of the index.  The structural decision is carried by `index_type`; this field additionally distinguishes `cold` from `cached` for the mmap index variant.",
+    )
 
 
 class SparseIndexParams(BaseModel, extra="forbid"):
@@ -3536,7 +3687,11 @@ class SparseIndexParams(BaseModel, extra="forbid"):
     )
     on_disk: Optional[bool] = Field(
         default=None,
-        description="Store index on disk. If set to false, the index will be stored in RAM. Default: false",
+        description="Deprecated: use `memory` instead. Store index on disk. If set to false, the index will be stored in RAM. Default: false",
+    )
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Memory placement of the index. Overrides the deprecated `on_disk` flag if both are set. Default: `pinned` (`cold` if `on_disk` is set to true).",
     )
     datatype: Optional["Datatype"] = Field(
         default=None,
@@ -3586,6 +3741,17 @@ class SparseVector(BaseModel, extra="forbid"):
     values: List[float] = Field(..., description="Values and indices must be the same length")
 
 
+class SparseVectorConfig(BaseModel, extra="forbid"):
+    """
+    Configuration for creating a new sparse named vector.  Only includes properties that define the vector space and cannot be changed after creation.
+    """
+
+    modifier: Optional["Modifier"] = Field(default=None, description="Value modifier for sparse vectors (e.g., IDF)")
+    datatype: Optional["VectorStorageDatatype"] = Field(
+        default=None, description="Datatype used to store weights in the index"
+    )
+
+
 class SparseVectorDataConfig(BaseModel):
     """
     Config of single sparse vector data storage
@@ -3598,6 +3764,14 @@ class SparseVectorDataConfig(BaseModel):
     modifier: Optional["Modifier"] = Field(
         default=None, description="Configures addition value modifications for sparse vectors. Default: none"
     )
+
+
+class SparseVectorNameConfig(BaseModel, extra="forbid"):
+    """
+    Wrapper for sparse vector creation config.
+    """
+
+    sparse: "SparseVectorConfig" = Field(..., description="Wrapper for sparse vector creation config.")
 
 
 class SparseVectorParams(BaseModel, extra="forbid"):
@@ -3615,17 +3789,6 @@ class SparseVectorParams(BaseModel, extra="forbid"):
 
 class SparseVectorStorageTypeOneOf(str, Enum):
     """
-    Storage on disk (rocksdb storage)
-    """
-
-    def __str__(self) -> str:
-        return str(self.value)
-
-    ON_DISK = "on_disk"
-
-
-class SparseVectorStorageTypeOneOf1(str, Enum):
-    """
     Storage in memory maps (gridstore storage)
     """
 
@@ -3635,14 +3798,31 @@ class SparseVectorStorageTypeOneOf1(str, Enum):
     MMAP = "mmap"
 
 
+class SparseVectorStorageTypeOneOf1(str, Enum):
+    """
+    Placeholder storage: contains no data, all vectors reported as deleted. Used for newly created sparse named vectors on immutable segments.
+    """
+
+    def __str__(self) -> str:
+        return str(self.value)
+
+    EMPTY = "empty"
+
+
 class SqrtExpression(BaseModel, extra="forbid"):
     sqrt: "Expression" = Field(..., description="")
 
 
 class StartResharding(BaseModel, extra="forbid"):
     direction: "ReshardingDirection" = Field(..., description="")
-    peer_id: Optional[int] = Field(default=None, description="")
-    shard_key: Optional["ShardKey"] = Field(default=None, description="")
+    peer_id: Optional[int] = Field(
+        default=None,
+        description="Peer to create the new shard on, or to migrate points away from when scaling down. If not specified, the least loaded peer is picked when scaling up, a peer holding the removed shard when scaling down.",
+    )
+    shard_key: Optional["ShardKey"] = Field(
+        default=None,
+        description="Custom shard key to reshard, must already exist. If not specified, shards without a shard key are resharded.",
+    )
 
 
 class StartReshardingOperation(BaseModel, extra="forbid"):
@@ -3693,6 +3873,7 @@ class StrictModeConfig(BaseModel, extra="forbid"):
         default=None, description="Max oversampling value allowed in search."
     )
     upsert_max_batchsize: Optional[int] = Field(default=None, description="Max batchsize when upserting")
+    search_max_batchsize: Optional[int] = Field(default=None, description="Max batchsize when searching")
     max_collection_vector_size_bytes: Optional[int] = Field(
         default=None, description="Max size of a collections vector storage in bytes, ignoring replicas."
     )
@@ -3719,6 +3900,10 @@ class StrictModeConfig(BaseModel, extra="forbid"):
     max_payload_index_count: Optional[int] = Field(
         default=None, description="Max number of payload indexes in a collection"
     )
+    max_resident_memory_percent: Optional[int] = Field(
+        default=None,
+        description="Deprecated: use the node-wide quota config (`PUT /quotas`) instead, which caps the same resource for every collection. Scheduled for removal in 1.21.  Reject memory-consuming update operations (e.g. upsert, set payload) when the process resident memory exceeds this percentage of total system memory (or cgroup limit). Value in [1, 100]. Memory is a node-wide resource, so this only tightens the quota for one collection; it cannot lift it. Delete operations are not affected, so callers can still free memory.",
+    )
 
 
 class StrictModeConfigOutput(BaseModel):
@@ -3739,6 +3924,7 @@ class StrictModeConfigOutput(BaseModel):
         default=None, description="Max oversampling value allowed in search."
     )
     upsert_max_batchsize: Optional[int] = Field(default=None, description="Max batchsize when upserting")
+    search_max_batchsize: Optional[int] = Field(default=None, description="Max batchsize when searching")
     max_collection_vector_size_bytes: Optional[int] = Field(
         default=None, description="Max size of a collections vector storage in bytes, ignoring replicas."
     )
@@ -3764,6 +3950,10 @@ class StrictModeConfigOutput(BaseModel):
     )
     max_payload_index_count: Optional[int] = Field(
         default=None, description="Max number of payload indexes in a collection"
+    )
+    max_resident_memory_percent: Optional[int] = Field(
+        default=None,
+        description="Deprecated: use the node-wide quota config instead. Reject memory-consuming update operations when resident memory exceeds this percentage of total RAM (1-100)",
     )
 
 
@@ -3795,6 +3985,11 @@ class TelemetryData(BaseModel):
     requests: Optional["RequestsTelemetry"] = Field(default=None, description="")
     memory: Optional["MemoryTelemetry"] = Field(default=None, description="")
     hardware: Optional["HardwareTelemetry"] = Field(default=None, description="")
+    search_pool: Optional["SearchThreadPoolTelemetry"] = Field(default=None, description="")
+    quota: Optional["QuotaTelemetry"] = Field(
+        default=None,
+        description="Resource quota this node is enforcing, and whether it is currently over it. The config is whatever this node last persisted, so a peer that missed a consensus update reports what it is actually applying rather than what the cluster agreed on. Absent for a token without global access, which `GET /quotas` requires as well.",
+    )
 
 
 class TextIndexParams(BaseModel, extra="forbid"):
@@ -3814,7 +4009,13 @@ class TextIndexParams(BaseModel, extra="forbid"):
         default=None,
         description="Ignore this set of tokens. Can select from predefined languages and/or provide a custom set.",
     )
-    on_disk: Optional[bool] = Field(default=None, description="If true, store the index on disk. Default: false.")
+    on_disk: Optional[bool] = Field(
+        default=None, description="Deprecated: use `memory` instead. If true, store the index on disk. Default: false."
+    )
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Memory placement of the index. Overrides the deprecated `on_disk` flag if both are set. Default: `pinned` (`cold` if `on_disk` is set to true).",
+    )
     stemmer: Optional["StemmingAlgorithm"] = Field(
         default=None, description="Algorithm for stemming. Default: disabled."
     )
@@ -3868,6 +4069,26 @@ class TrackerTelemetry(BaseModel):
     end_at: Optional[Union[datetime, date]] = Field(default=None, description="End time of the optimizer")
 
 
+class TurboQuantBitSize(str, Enum):
+    BITS1 = "bits1"
+    BITS1_5 = "bits1_5"
+    BITS2 = "bits2"
+    BITS4 = "bits4"
+
+
+class TurboQuantQuantizationConfig(BaseModel, extra="forbid"):
+    always_ram: Optional[bool] = Field(default=None, description="Deprecated: use `memory` instead.")
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Memory placement of quantized vectors. Overrides the deprecated `always_ram` flag if both are set. Default: follow the memory placement of the original vector storage.",
+    )
+    bits: Optional["TurboQuantBitSize"] = Field(default=None, description="")
+
+
+class TurboQuantization(BaseModel, extra="forbid"):
+    turbo: "TurboQuantQuantizationConfig" = Field(..., description="")
+
+
 class UpdateCollection(BaseModel, extra="forbid"):
     """
     Operation for updating parameters of the existing collection
@@ -3898,7 +4119,7 @@ class UpdateCollection(BaseModel, extra="forbid"):
     )
     metadata: Optional["Payload"] = Field(
         default=None,
-        description="Metadata to update for the collection. If provided, this will merge with existing metadata. To remove metadata, set it to an empty object.",
+        description="Metadata to update for the collection. If provided, this will merge with existing metadata. Individual keys can be removed by setting their value to `null`.",
     )
 
 
@@ -3921,6 +4142,10 @@ class UpdateOperations(BaseModel, extra="forbid"):
 
 class UpdateQueueInfo(BaseModel):
     length: int = Field(..., description="Number of elements in the queue")
+    deferred_points: Optional[int] = Field(
+        default=None,
+        description="Number of points that are deferred (i.e hidden from search as they&#x27;re not yet optimized).",
+    )
 
 
 class UpdateResult(BaseModel):
@@ -3971,7 +4196,13 @@ class Usage(BaseModel):
 class UuidIndexParams(BaseModel, extra="forbid"):
     type: "UuidIndexType" = Field(..., description="")
     is_tenant: Optional[bool] = Field(default=None, description="If true - used for tenant optimization.")
-    on_disk: Optional[bool] = Field(default=None, description="If true, store the index on disk. Default: false.")
+    on_disk: Optional[bool] = Field(
+        default=None, description="Deprecated: use `memory` instead. If true, store the index on disk. Default: false."
+    )
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Memory placement of the index. Overrides the deprecated `on_disk` flag if both are set. Default: `pinned` (`cold` if `on_disk` is set to true).",
+    )
     enable_hnsw: Optional[bool] = Field(
         default=None,
         description="Enable HNSW graph building for this payload field. If true, builds additional HNSW links (Need payload_m &gt; 0). Default: true.",
@@ -4017,6 +4248,10 @@ class VectorDataInfo(BaseModel):
     num_vectors: int = Field(..., description="")
     num_indexed_vectors: int = Field(..., description="")
     num_deleted_vectors: int = Field(..., description="")
+    io_backend: Optional["IoBackend"] = Field(
+        default=None,
+        description="Universal I/O backend that this vector storage reads files with. Absent if vector storage does not support configurable backends or only supports a single backend type.",
+    )
 
 
 class VectorIndexSearchesTelemetry(BaseModel):
@@ -4049,11 +4284,15 @@ class VectorParams(BaseModel, extra="forbid"):
     )
     on_disk: Optional[bool] = Field(
         default=None,
-        description="If true, vectors are served from disk, improving RAM usage at the cost of latency Default: false",
+        description="Deprecated: use `memory` instead. If true, vectors are served from disk, improving RAM usage at the cost of latency Default: false",
+    )
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Memory placement of the original vector storage. Overrides the deprecated `on_disk` flag if both are set. `pinned` is not supported for dense vector storage. Default: `cached` (`cold` if `on_disk` is set to true).",
     )
     datatype: Optional["Datatype"] = Field(
         default=None,
-        description="Defines which datatype should be used to represent vectors in the storage. Choosing different datatypes allows to optimize memory usage and performance vs accuracy.  - For `float32` datatype - vectors are stored as single-precision floating point numbers, 4 bytes. - For `float16` datatype - vectors are stored as half-precision floating point numbers, 2 bytes. - For `uint8` datatype - vectors are stored as unsigned 8-bit integers, 1 byte. It expects vector elements to be in range `[0, 255]`.",
+        description="Defines which datatype should be used to represent vectors in the storage. Choosing different datatypes allows to optimize memory usage and performance vs accuracy.  - For `float32` datatype - vectors are stored as single-precision floating point numbers, 4 bytes. - For `float16` datatype - vectors are stored as half-precision floating point numbers, 2 bytes. - For `uint8` datatype - vectors are stored as unsigned 8-bit integers, 1 byte. It expects vector elements to be in range `[0, 255]`. - For `turbo4` datatype - vectors are quantized to 4 bits per element using the TurboQuant algorithm.",
     )
     multivector_config: Optional["MultiVectorConfig"] = Field(
         default=None, description="Params of single vector data storage"
@@ -4068,7 +4307,12 @@ class VectorParamsDiff(BaseModel, extra="forbid"):
         default=None, description="Update params for quantization. If none - it is left unchanged."
     )
     on_disk: Optional[bool] = Field(
-        default=None, description="If true, vectors are served from disk, improving RAM usage at the cost of latency"
+        default=None,
+        description="Deprecated: use `memory` instead. If true, vectors are served from disk, improving RAM usage at the cost of latency",
+    )
+    memory: Optional["Memory"] = Field(
+        default=None,
+        description="Memory placement of the original vector storage. Overrides the deprecated `on_disk` flag if both are set. `pinned` is not supported for dense vector storage.",
     )
 
 
@@ -4083,6 +4327,7 @@ class VectorStorageDatatype(str, Enum):
     FLOAT32 = "float32"
     FLOAT16 = "float16"
     UINT8 = "uint8"
+    TURBO4 = "turbo4"
 
 
 class VectorStorageTypeOneOf(str, Enum):
@@ -4140,6 +4385,17 @@ class VectorStorageTypeOneOf4(str, Enum):
     INRAMMMAP = "InRamMmap"
 
 
+class VectorStorageTypeOneOf5(str, Enum):
+    """
+    Placeholder storage: contains no data, all vectors reported as deleted. Used for newly created named vectors on immutable segments. No files on disk, reconstructed from config on load.
+    """
+
+    def __str__(self) -> str:
+        return str(self.value)
+
+    EMPTY = "Empty"
+
+
 class VersionInfo(BaseModel):
     title: str = Field(..., description="")
     version: str = Field(..., description="")
@@ -4162,6 +4418,9 @@ class WalConfigDiff(BaseModel, extra="forbid"):
 
 class WebApiTelemetry(BaseModel):
     responses: Dict[str, Dict[str, "OperationDurationStatistics"]] = Field(..., description="")
+    per_collection_responses: Optional[Dict[str, Dict[str, Dict[str, "OperationDurationStatistics"]]]] = Field(
+        default=None, description=""
+    )
 
 
 class WithLookup(BaseModel, extra="forbid"):
@@ -4222,6 +4481,7 @@ Condition = Union[
     IsNullCondition,
     HasIdCondition,
     HasVectorCondition,
+    SliceCondition,
     NestedCondition,
     Filter,
 ]
@@ -4254,16 +4514,26 @@ GroupId = Union[
     StrictInt,
     StrictStr,
 ]
+IdfParams = Union[
+    IdfScope,
+    IdfCorpusParams,
+]
 Indexes = Union[
     IndexesOneOf,
     IndexesOneOf1,
     IndexesOneOf2,
+]
+LowMemoryMode = Union[
+    LowMemoryModeOneOf,
+    LowMemoryModeOneOf1,
+    LowMemoryModeOneOf2,
 ]
 Match = Union[
     MatchValue,
     MatchText,
     MatchTextAny,
     MatchPhrase,
+    MatchPrefix,
     MatchAny,
     MatchExcept,
 ]
@@ -4307,8 +4577,6 @@ PayloadSelector = Union[
 PayloadStorageType = Union[
     PayloadStorageTypeOneOf,
     PayloadStorageTypeOneOf1,
-    PayloadStorageTypeOneOf2,
-    PayloadStorageTypeOneOf3,
 ]
 PointInsertOperations = Union[
     PointsBatch,
@@ -4322,11 +4590,13 @@ QuantizationConfig = Union[
     ScalarQuantization,
     ProductQuantization,
     BinaryQuantization,
+    TurboQuantization,
 ]
 QuantizationConfigDiff = Union[
     ScalarQuantization,
     ProductQuantization,
     BinaryQuantization,
+    TurboQuantization,
     Disabled,
 ]
 Query = Union[
@@ -4378,6 +4648,7 @@ StartFrom = Union[
 ]
 StemmingAlgorithm = Union[
     SnowballParams,
+    DisabledStemmerParams,
 ]
 StopwordsInterface = Union[
     Language,
@@ -4398,9 +4669,6 @@ UpdateOperation = Union[
     UpdateVectorsOperation,
     DeleteVectorsOperation,
 ]
-UsingVector = Union[
-    StrictStr,
-]
 ValueVariants = Union[
     StrictBool,
     StrictInt,
@@ -4414,6 +4682,10 @@ Vector = Union[
     Image,
     InferenceObject,
 ]
+VectorNameConfig = Union[
+    DenseVectorNameConfig,
+    SparseVectorNameConfig,
+]
 VectorOutput = Union[
     List[StrictFloat],
     SparseVector,
@@ -4425,6 +4697,7 @@ VectorStorageType = Union[
     VectorStorageTypeOneOf2,
     VectorStorageTypeOneOf3,
     VectorStorageTypeOneOf4,
+    VectorStorageTypeOneOf5,
 ]
 VectorsConfig = Union[
     VectorParams,
@@ -4470,11 +4743,6 @@ Expression = Union[
 PayloadFieldSchema = Union[
     PayloadSchemaType,
     PayloadSchemaParams,
-]
-RecommendExample = Union[
-    ExtendedPointId,
-    List[StrictFloat],
-    SparseVector,
 ]
 ShardKeySelector = Union[
     ShardKey,

@@ -161,6 +161,8 @@ class GrpcToRest:
             return cls.convert_is_null_condition(val)
         if name == "nested":
             return cls.convert_nested_condition(val)
+        if name == "slice":
+            return cls.convert_slice_condition(val)
 
         raise ValueError(f"invalid Condition model: {model}")  # pragma: no cover
 
@@ -238,8 +240,15 @@ class GrpcToRest:
             payload_schema=cls.convert_payload_schema(model.payload_schema),
             segments_count=model.segments_count,
             status=cls.convert_collection_status(model.status),
-            points_count=model.points_count,
-            indexed_vectors_count=model.indexed_vectors_count or 0,
+            points_count=model.points_count if model.HasField("points_count") else None,
+            indexed_vectors_count=(
+                model.indexed_vectors_count if model.HasField("indexed_vectors_count") else None
+            ),
+            warnings=(
+                [cls.convert_collection_warning(warning) for warning in model.warnings]
+                if model.warnings
+                else None
+            ),
             update_queue=(
                 cls.convert_update_queue_info(model.update_queue)
                 if model.HasField("update_queue")
@@ -248,9 +257,14 @@ class GrpcToRest:
         )
 
     @classmethod
+    def convert_collection_warning(cls, model: grpc.CollectionWarning) -> rest.CollectionWarning:
+        return rest.CollectionWarning(message=model.message)
+
+    @classmethod
     def convert_update_queue_info(cls, model: grpc.UpdateQueueInfo) -> rest.UpdateQueueInfo:
         return rest.UpdateQueueInfo(
             length=model.length,
+            deferred_points=(model.deferred_points if model.HasField("deferred_points") else None),
         )
 
     @classmethod
@@ -292,6 +306,7 @@ class GrpcToRest:
                 model.max_indexing_threads if model.HasField("max_indexing_threads") else None
             ),
             on_disk=model.on_disk if model.HasField("on_disk") else None,
+            memory=cls.convert_memory(model.memory) if model.HasField("memory") else None,
             payload_m=model.payload_m if model.HasField("payload_m") else None,
             inline_storage=model.inline_storage if model.HasField("inline_storage") else None,
         )
@@ -308,6 +323,7 @@ class GrpcToRest:
                 model.max_indexing_threads if model.HasField("max_indexing_threads") else None
             ),
             on_disk=model.on_disk if model.HasField("on_disk") else None,
+            memory=cls.convert_memory(model.memory) if model.HasField("memory") else None,
             payload_m=model.payload_m if model.HasField("payload_m") else None,
             inline_storage=model.inline_storage if model.HasField("inline_storage") else None,
         )
@@ -391,6 +407,9 @@ class GrpcToRest:
             wal_capacity_mb=model.wal_capacity_mb if model.HasField("wal_capacity_mb") else None,
             wal_segments_ahead=(
                 model.wal_segments_ahead if model.HasField("wal_segments_ahead") else None
+            ),
+            wal_retain_closed=(
+                model.wal_retain_closed if model.HasField("wal_retain_closed") else None
             ),
         )
 
@@ -480,7 +499,7 @@ class GrpcToRest:
     @classmethod
     def convert_update_result(cls, model: grpc.UpdateResult) -> rest.UpdateResult:
         return rest.UpdateResult(
-            operation_id=model.operation_id,
+            operation_id=model.operation_id if model.HasField("operation_id") else None,
             status=cls.convert_update_status(model.status),
         )
 
@@ -554,6 +573,10 @@ class GrpcToRest:
         )
 
     @classmethod
+    def convert_slice_condition(cls, model: grpc.SliceCondition) -> rest.SliceCondition:
+        return rest.SliceCondition(slice=rest.Slice(total=model.total, index=model.index))
+
+    @classmethod
     def convert_search_params(cls, model: grpc.SearchParams) -> rest.SearchParams:
         return rest.SearchParams(
             hnsw_ef=model.hnsw_ef if model.HasField("hnsw_ef") else None,
@@ -567,6 +590,7 @@ class GrpcToRest:
             acorn=cls.convert_acorn_search_params(model.acorn)
             if model.HasField("acorn")
             else None,
+            idf=cls.convert_idf_params(model.idf) if model.HasField("idf") else None,
         )
 
     @classmethod
@@ -575,6 +599,12 @@ class GrpcToRest:
             enable=model.enable if model.HasField("enable") else None,
             max_selectivity=model.max_selectivity if model.HasField("max_selectivity") else None,
         )
+
+    @classmethod
+    def convert_idf_params(cls, model: grpc.IdfParams) -> rest.IdfParams:
+        if model.HasField("corpus"):
+            return rest.IdfCorpusParams(corpus=cls.convert_filter(model.corpus))
+        return rest.IdfScope.GLOBAL
 
     @classmethod
     def convert_create_alias(cls, model: grpc.CreateAlias) -> rest.CreateAlias:
@@ -717,6 +747,8 @@ class GrpcToRest:
             return rest.MatchPhrase(phrase=val)
         if name == "text_any":
             return rest.MatchTextAny(text_any=val)
+        if name == "prefix":
+            return rest.MatchPrefix(prefix=val)
         raise ValueError(f"invalid Match model: {model}")  # pragma: no cover
 
     @classmethod
@@ -725,6 +757,9 @@ class GrpcToRest:
             wal_capacity_mb=model.wal_capacity_mb if model.HasField("wal_capacity_mb") else None,
             wal_segments_ahead=(
                 model.wal_segments_ahead if model.HasField("wal_segments_ahead") else None
+            ),
+            wal_retain_closed=(
+                model.wal_retain_closed if model.HasField("wal_retain_closed") else None
             ),
         )
 
@@ -757,6 +792,9 @@ class GrpcToRest:
                 if model.HasField("sparse_vectors_config")
                 else None
             ),
+            payload=cls.convert_payload_storage_params(model.payload)
+            if model.HasField("payload")
+            else None,
             sharding_method=(
                 cls.convert_sharding_method(model.sharding_method)
                 if model.HasField("sharding_method")
@@ -831,6 +869,16 @@ class GrpcToRest:
             quantization_config=(
                 cls.convert_quantization_config_diff(model.quantization_config)
                 if model.HasField("quantization_config")
+                else None
+            ),
+            sparse_vectors=(
+                cls.convert_sparse_vector_config(model.sparse_vectors_config)
+                if model.HasField("sparse_vectors_config")
+                else None
+            ),
+            strict_mode_config=(
+                cls.convert_strict_mode_config(model.strict_mode_config)
+                if model.HasField("strict_mode_config")
                 else None
             ),
             metadata=(cls.convert_payload(model.metadata) if model.metadata is not None else None),
@@ -958,6 +1006,7 @@ class GrpcToRest:
                 else None
             ),
             size=model.size,
+            checksum=model.checksum if model.HasField("checksum") else None,
         )
 
     @classmethod
@@ -968,8 +1017,28 @@ class GrpcToRest:
             return rest.Datatype.UINT8
         elif model == grpc.Datatype.Float16:
             return rest.Datatype.FLOAT16
+        elif model == grpc.Datatype.Turbo4:
+            return rest.Datatype.TURBO4
         else:
             raise ValueError(f"invalid Datatype model: {model}")  # pragma: no cover
+
+    @classmethod
+    def convert_memory(cls, model: grpc.Memory) -> rest.Memory:
+        if model == grpc.Memory.Cold:
+            return rest.Memory.COLD
+        if model == grpc.Memory.Cached:
+            return rest.Memory.CACHED
+        if model == grpc.Memory.Pinned:
+            return rest.Memory.PINNED
+        raise ValueError(f"invalid Memory model: {model}")  # pragma: no cover
+
+    @classmethod
+    def convert_payload_storage_params(
+        cls, model: grpc.PayloadStorageParams
+    ) -> rest.PayloadStorageParams:
+        return rest.PayloadStorageParams(
+            memory=cls.convert_memory(model.memory) if model.HasField("memory") else None
+        )
 
     @classmethod
     def convert_vector_params(cls, model: grpc.VectorParams) -> rest.VectorParams:
@@ -987,6 +1056,7 @@ class GrpcToRest:
                 else None
             ),
             on_disk=model.on_disk if model.HasField("on_disk") else None,
+            memory=cls.convert_memory(model.memory) if model.HasField("memory") else None,
             datatype=cls.convert_datatype(model.datatype) if model.HasField("datatype") else None,
             multivector_config=(
                 cls.convert_multivector_config(model.multivector_config)
@@ -1594,6 +1664,7 @@ class GrpcToRest:
             if model.HasField("stopwords")
             else None,
             on_disk=model.on_disk if model.HasField("on_disk") else None,
+            memory=cls.convert_memory(model.memory) if model.HasField("memory") else None,
             stemmer=cls.convert_stemmer(model.stemmer) if model.HasField("stemmer") else None,
             ascii_folding=model.ascii_folding if model.HasField("ascii_folding") else None,
             enable_hnsw=model.enable_hnsw if model.HasField("enable_hnsw") else None,
@@ -1617,6 +1688,8 @@ class GrpcToRest:
 
         if name == "snowball":
             return cls.convert_snowball_parameters(val)
+        if name == "disabled":
+            return cls.convert_disabled_stemmer(val)
         raise ValueError(f"invalid StemmingAlgorithm model: {model}")  # pragma: no cover
 
     @classmethod
@@ -1626,15 +1699,20 @@ class GrpcToRest:
         )
 
     @classmethod
+    def convert_disabled_stemmer(cls, model: grpc.DisabledStemmer) -> rest.DisabledStemmerParams:
+        return rest.DisabledStemmerParams(type=rest.NoStemmer.NONE)
+
+    @classmethod
     def convert_integer_index_params(
         cls, model: grpc.IntegerIndexParams
     ) -> rest.IntegerIndexParams:
         return rest.IntegerIndexParams(
             type=rest.IntegerIndexType.INTEGER,
-            range=model.range,
-            lookup=model.lookup,
+            range=model.range if model.HasField("range") else None,
+            lookup=model.lookup if model.HasField("lookup") else None,
             is_principal=model.is_principal if model.HasField("is_principal") else None,
             on_disk=model.on_disk if model.HasField("on_disk") else None,
+            memory=cls.convert_memory(model.memory) if model.HasField("memory") else None,
             enable_hnsw=model.enable_hnsw if model.HasField("enable_hnsw") else None,
         )
 
@@ -1646,7 +1724,11 @@ class GrpcToRest:
             type=rest.KeywordIndexType.KEYWORD,
             is_tenant=model.is_tenant if model.HasField("is_tenant") else None,
             on_disk=model.on_disk if model.HasField("on_disk") else None,
+            memory=cls.convert_memory(model.memory) if model.HasField("memory") else None,
             enable_hnsw=model.enable_hnsw if model.HasField("enable_hnsw") else None,
+            # presence of grpc.KeywordPrefixParams is the only signal, an explicit `prefix=False`
+            # cannot be represented in grpc and comes back as `None`
+            prefix=True if model.HasField("prefix") else None,
         )
 
     @classmethod
@@ -1655,6 +1737,7 @@ class GrpcToRest:
             type=rest.FloatIndexType.FLOAT,
             is_principal=model.is_principal if model.HasField("is_principal") else None,
             on_disk=model.on_disk if model.HasField("on_disk") else None,
+            memory=cls.convert_memory(model.memory) if model.HasField("memory") else None,
             enable_hnsw=model.enable_hnsw if model.HasField("enable_hnsw") else None,
         )
 
@@ -1663,6 +1746,7 @@ class GrpcToRest:
         return rest.GeoIndexParams(
             type=rest.GeoIndexType.GEO,
             on_disk=model.on_disk if model.HasField("on_disk") else None,
+            memory=cls.convert_memory(model.memory) if model.HasField("memory") else None,
             enable_hnsw=model.enable_hnsw if model.HasField("enable_hnsw") else None,
         )
 
@@ -1671,6 +1755,7 @@ class GrpcToRest:
         return rest.BoolIndexParams(
             type=rest.BoolIndexType.BOOL,
             on_disk=model.on_disk if model.HasField("on_disk") else None,
+            memory=cls.convert_memory(model.memory) if model.HasField("memory") else None,
             enable_hnsw=model.enable_hnsw if model.HasField("enable_hnsw") else None,
         )
 
@@ -1682,6 +1767,7 @@ class GrpcToRest:
             type=rest.DatetimeIndexType.DATETIME,
             is_principal=model.is_principal if model.HasField("is_principal") else None,
             on_disk=model.on_disk if model.HasField("on_disk") else None,
+            memory=cls.convert_memory(model.memory) if model.HasField("memory") else None,
             enable_hnsw=model.enable_hnsw if model.HasField("enable_hnsw") else None,
         )
 
@@ -1691,6 +1777,7 @@ class GrpcToRest:
             type=rest.UuidIndexType.UUID,
             is_tenant=model.is_tenant if model.HasField("is_tenant") else None,
             on_disk=model.on_disk if model.HasField("on_disk") else None,
+            memory=cls.convert_memory(model.memory) if model.HasField("memory") else None,
             enable_hnsw=model.enable_hnsw if model.HasField("enable_hnsw") else None,
         )
 
@@ -1714,6 +1801,9 @@ class GrpcToRest:
                 model.read_fan_out_delay_ms if model.HasField("read_fan_out_delay_ms") else None
             ),
             on_disk_payload=model.on_disk_payload if model.HasField("on_disk_payload") else None,
+            payload=cls.convert_payload_storage_params(model.payload)
+            if model.HasField("payload")
+            else None,
         )
 
     @classmethod
@@ -1721,6 +1811,11 @@ class GrpcToRest:
         return rest.LookupLocation(
             collection=model.collection_name,
             vector=model.vector_name if model.HasField("vector_name") else None,
+            shard_key=(
+                cls.convert_shard_key_selector(model.shard_key_selector)
+                if model.HasField("shard_key_selector")
+                else None
+            ),
         )
 
     @classmethod
@@ -1765,6 +1860,7 @@ class GrpcToRest:
             type=rest.ScalarType.INT8,
             quantile=model.quantile if model.HasField("quantile") else None,
             always_ram=model.always_ram if model.HasField("always_ram") else None,
+            memory=cls.convert_memory(model.memory) if model.HasField("memory") else None,
         )
 
     @classmethod
@@ -1774,6 +1870,7 @@ class GrpcToRest:
         return rest.ProductQuantizationConfig(
             compression=cls.convert_compression_ratio(model.compression),
             always_ram=model.always_ram if model.HasField("always_ram") else None,
+            memory=cls.convert_memory(model.memory) if model.HasField("memory") else None,
         )
 
     @classmethod
@@ -1788,6 +1885,7 @@ class GrpcToRest:
             query_encoding=cls.convert_binary_quantization_query_encoding(model.query_encoding)
             if model.HasField("query_encoding")
             else None,
+            memory=cls.convert_memory(model.memory) if model.HasField("memory") else None,
         )
 
     @classmethod
@@ -1833,6 +1931,28 @@ class GrpcToRest:
         )  # pragma: no cover
 
     @classmethod
+    def convert_turbo_quantization_config(
+        cls, model: grpc.TurboQuantization
+    ) -> rest.TurboQuantQuantizationConfig:
+        return rest.TurboQuantQuantizationConfig(
+            always_ram=model.always_ram if model.HasField("always_ram") else None,
+            bits=cls.convert_turbo_quant_bit_size(model.bits) if model.HasField("bits") else None,
+            memory=cls.convert_memory(model.memory) if model.HasField("memory") else None,
+        )
+
+    @classmethod
+    def convert_turbo_quant_bit_size(cls, model: grpc.TurboQuantBitSize) -> rest.TurboQuantBitSize:
+        if model == grpc.TurboQuantBitSize.Bits1:
+            return rest.TurboQuantBitSize.BITS1
+        if model == grpc.TurboQuantBitSize.Bits1_5:
+            return rest.TurboQuantBitSize.BITS1_5
+        if model == grpc.TurboQuantBitSize.Bits2:
+            return rest.TurboQuantBitSize.BITS2
+        if model == grpc.TurboQuantBitSize.Bits4:
+            return rest.TurboQuantBitSize.BITS4
+        raise ValueError(f"invalid TurboQuantBitSize model: {model}")  # pragma: no cover
+
+    @classmethod
     def convert_compression_ratio(cls, model: grpc.CompressionRatio) -> rest.CompressionRatio:
         if model == grpc.x4:
             return rest.CompressionRatio.X4
@@ -1860,6 +1980,8 @@ class GrpcToRest:
             return rest.ProductQuantization(product=cls.convert_product_quantization_config(val))
         if name == "binary":
             return rest.BinaryQuantization(binary=cls.convert_binary_quantization_config(val))
+        if name == "turboquant":
+            return rest.TurboQuantization(turbo=cls.convert_turbo_quantization_config(val))
         raise ValueError(f"invalid QuantizationConfig model: {model}")  # pragma: no cover
 
     @classmethod
@@ -1931,6 +2053,8 @@ class GrpcToRest:
             return rest.ProductQuantization(product=cls.convert_product_quantization_config(val))
         if name == "binary":
             return rest.BinaryQuantization(binary=cls.convert_binary_quantization_config(val))
+        if name == "turboquant":
+            return rest.TurboQuantization(turbo=cls.convert_turbo_quantization_config(val))
         if name == "disabled":
             return rest.Disabled.DISABLED
         raise ValueError(f"invalid QuantizationConfigDiff model: {model}")  # pragma: no cover
@@ -1949,6 +2073,7 @@ class GrpcToRest:
                 else None
             ),
             on_disk=model.on_disk if model.HasField("on_disk") else None,
+            memory=cls.convert_memory(model.memory) if model.HasField("memory") else None,
         )
 
     @classmethod
@@ -2150,6 +2275,7 @@ class GrpcToRest:
                 model.full_scan_threshold if model.HasField("full_scan_threshold") else None
             ),
             on_disk=model.on_disk if model.HasField("on_disk") else None,
+            memory=cls.convert_memory(model.memory) if model.HasField("memory") else None,
             datatype=cls.convert_datatype(model.datatype) if model.HasField("datatype") else None,
         )
 
@@ -2167,9 +2293,7 @@ class GrpcToRest:
     ) -> rest.SparseVectorParams:
         return rest.SparseVectorParams(
             index=(
-                cls.convert_sparse_index_config(model.index)
-                if model.HasField("index") is not None
-                else None
+                cls.convert_sparse_index_config(model.index) if model.HasField("index") else None
             ),
             modifier=(
                 cls.convert_modifier(model.modifier) if model.HasField("modifier") else None
@@ -2423,6 +2547,7 @@ class GrpcToRest:
             return dt
         if model.HasField("datetime"):
             return model.datetime
+        raise ValueError(f"invalid StartFrom model: {model}")  # pragma: no cover
 
     @classmethod
     def convert_order_by(cls, model: grpc.OrderBy) -> rest.OrderBy:
@@ -2548,6 +2673,9 @@ class GrpcToRest:
             upsert_max_batchsize=(
                 model.upsert_max_batchsize if model.HasField("upsert_max_batchsize") else None
             ),
+            search_max_batchsize=(
+                model.search_max_batchsize if model.HasField("search_max_batchsize") else None
+            ),
             max_collection_vector_size_bytes=(
                 model.max_collection_vector_size_bytes
                 if model.HasField("max_collection_vector_size_bytes")
@@ -2584,6 +2712,11 @@ class GrpcToRest:
             max_payload_index_count=model.max_payload_index_count
             if model.HasField("max_payload_index_count")
             else None,
+            max_resident_memory_percent=(
+                model.max_resident_memory_percent
+                if model.HasField("max_resident_memory_percent")
+                else None
+            ),
         )
 
     @classmethod
@@ -2617,6 +2750,9 @@ class GrpcToRest:
             ),
             upsert_max_batchsize=(
                 model.upsert_max_batchsize if model.HasField("upsert_max_batchsize") else None
+            ),
+            search_max_batchsize=(
+                model.search_max_batchsize if model.HasField("search_max_batchsize") else None
             ),
             max_collection_vector_size_bytes=(
                 model.max_collection_vector_size_bytes
@@ -2654,6 +2790,11 @@ class GrpcToRest:
             max_payload_index_count=model.max_payload_index_count
             if model.HasField("max_payload_index_count")
             else None,
+            max_resident_memory_percent=(
+                model.max_resident_memory_percent
+                if model.HasField("max_resident_memory_percent")
+                else None
+            ),
         )
 
     @classmethod
@@ -2877,6 +3018,12 @@ class RestToGrpc:
             segments_count=model.segments_count,
             status=cls.convert_collection_status(model.status),
             points_count=model.points_count,
+            indexed_vectors_count=model.indexed_vectors_count,
+            warnings=(
+                [cls.convert_collection_warning(warning) for warning in model.warnings]
+                if model.warnings is not None
+                else None
+            ),
             update_queue=(
                 cls.convert_update_queue_info(model.update_queue)
                 if model.update_queue is not None
@@ -2885,9 +3032,14 @@ class RestToGrpc:
         )
 
     @classmethod
+    def convert_collection_warning(cls, model: rest.CollectionWarning) -> grpc.CollectionWarning:
+        return grpc.CollectionWarning(message=model.message)
+
+    @classmethod
     def convert_update_queue_info(cls, model: rest.UpdateQueueInfo) -> grpc.UpdateQueueInfo:
         return grpc.UpdateQueueInfo(
             length=model.length,
+            deferred_points=model.deferred_points,
         )
 
     @classmethod
@@ -3054,6 +3206,10 @@ class RestToGrpc:
         )
 
     @classmethod
+    def convert_slice_condition(cls, model: rest.SliceCondition) -> grpc.SliceCondition:
+        return grpc.SliceCondition(total=model.slice.total, index=model.slice.index)
+
+    @classmethod
     def convert_search_params(cls, model: rest.SearchParams) -> grpc.SearchParams:
         return grpc.SearchParams(
             hnsw_ef=model.hnsw_ef,
@@ -3067,6 +3223,7 @@ class RestToGrpc:
             acorn=(
                 cls.convert_acorn_search_params(model.acorn) if model.acorn is not None else None
             ),
+            idf=cls.convert_idf_params(model.idf) if model.idf is not None else None,
         )
 
     @classmethod
@@ -3075,6 +3232,14 @@ class RestToGrpc:
             enable=model.enable if model.enable is not None else None,
             max_selectivity=model.max_selectivity if model.max_selectivity is not None else None,
         )
+
+    @classmethod
+    def convert_idf_params(cls, model: rest.IdfParams) -> grpc.IdfParams:
+        if isinstance(model, rest.IdfCorpusParams):
+            return grpc.IdfParams(corpus=cls.convert_filter(model.corpus))
+        if model == rest.IdfScope.GLOBAL:
+            return grpc.IdfParams()
+        raise ValueError(f"invalid IdfParams model: {model}")  # pragma: no cover
 
     @classmethod
     def convert_create_alias(cls, model: rest.CreateAlias) -> grpc.CreateAlias:
@@ -3100,8 +3265,14 @@ class RestToGrpc:
                 else None
             ),
             version=model.version,
-            shard_key=cls.convert_shard_key(model.shard_key) if model.shard_key else None,
-            order_value=cls.convert_order_value(model.order_value) if model.order_value else None,
+            shard_key=(
+                cls.convert_shard_key(model.shard_key) if model.shard_key is not None else None
+            ),
+            order_value=(
+                cls.convert_order_value(model.order_value)
+                if model.order_value is not None
+                else None
+            ),
         )
 
     @classmethod
@@ -3140,6 +3311,7 @@ class RestToGrpc:
             m=model.m,
             max_indexing_threads=model.max_indexing_threads,
             on_disk=model.on_disk,
+            memory=cls.convert_memory(model.memory) if model.memory is not None else None,
             payload_m=model.payload_m,
             inline_storage=model.inline_storage,
         )
@@ -3185,6 +3357,7 @@ class RestToGrpc:
         return grpc.WalConfigDiff(
             wal_capacity_mb=model.wal_capacity_mb,
             wal_segments_ahead=model.wal_segments_ahead,
+            wal_retain_closed=model.wal_retain_closed,
         )
 
     @classmethod
@@ -3215,6 +3388,7 @@ class RestToGrpc:
             m=model.m,
             max_indexing_threads=model.max_indexing_threads,
             on_disk=model.on_disk,
+            memory=cls.convert_memory(model.memory) if model.memory is not None else None,
             payload_m=model.payload_m,
             inline_storage=model.inline_storage,
         )
@@ -3224,6 +3398,7 @@ class RestToGrpc:
         return grpc.WalConfigDiff(
             wal_capacity_mb=model.wal_capacity_mb,
             wal_segments_ahead=model.wal_segments_ahead,
+            wal_retain_closed=model.wal_retain_closed,
         )
 
     @classmethod
@@ -3254,6 +3429,11 @@ class RestToGrpc:
             sparse_vectors_config=(
                 cls.convert_sparse_vector_config(model.sparse_vectors)
                 if model.sparse_vectors is not None
+                else None
+            ),
+            payload=(
+                cls.convert_payload_storage_params(model.payload)
+                if model.payload is not None
                 else None
             ),
             sharding_method=(
@@ -3348,6 +3528,16 @@ class RestToGrpc:
                 if model.quantization_config is not None
                 else None
             ),
+            sparse_vectors_config=(
+                cls.convert_sparse_vector_config(model.sparse_vectors)
+                if model.sparse_vectors is not None
+                else None
+            ),
+            strict_mode_config=(
+                cls.convert_strict_mode_config(model.strict_mode_config)
+                if model.strict_mode_config is not None
+                else None
+            ),
             metadata=(cls.convert_payload(model.metadata) if model.metadata is not None else None),
         )
 
@@ -3386,6 +3576,8 @@ class RestToGrpc:
             return grpc.Match(phrase=model.phrase)
         if isinstance(model, rest.MatchTextAny):
             return grpc.Match(text_any=model.text_any)
+        if isinstance(model, rest.MatchPrefix):
+            return grpc.Match(prefix=model.prefix)
         raise ValueError(f"invalid Match model: {model}")  # pragma: no cover
 
     @classmethod
@@ -3462,6 +3654,8 @@ class RestToGrpc:
             return grpc.Condition(filter=cls.convert_filter(model))
         if isinstance(model, rest.NestedCondition):
             return grpc.Condition(nested=cls.convert_nested_condition(model))
+        if isinstance(model, rest.SliceCondition):
+            return grpc.Condition(slice=cls.convert_slice_condition(model))
 
         raise ValueError(f"invalid Condition model: {model}")  # pragma: no cover
 
@@ -3514,7 +3708,9 @@ class RestToGrpc:
             return grpc.StartFrom(integer=model)
         if isinstance(model, float):
             return grpc.StartFrom(float=model)
-        if isinstance(model, datetime):
+        if isinstance(model, date):
+            # covers datetime too, which is a subclass of date. convert_datetime turns a
+            # bare date into midnight UTC on that day.
             ts = cls.convert_datetime(model)
             return grpc.StartFrom(timestamp=ts)
         if isinstance(model, str):
@@ -3556,6 +3752,8 @@ class RestToGrpc:
     def convert_facet_value(cls, model: rest.FacetValue) -> grpc.FacetValue:
         if isinstance(model, str):
             return grpc.FacetValue(string_value=model)
+        if isinstance(model, bool):  # have to be before int, since bool is a subclass of int
+            return grpc.FacetValue(bool_value=model)
         if isinstance(model, int):
             return grpc.FacetValue(integer_value=model)
 
@@ -3578,8 +3776,14 @@ class RestToGrpc:
                 if model.vector is not None
                 else None
             ),
-            shard_key=cls.convert_shard_key(model.shard_key) if model.shard_key else None,
-            order_value=cls.convert_order_value(model.order_value) if model.order_value else None,
+            shard_key=(
+                cls.convert_shard_key(model.shard_key) if model.shard_key is not None else None
+            ),
+            order_value=(
+                cls.convert_order_value(model.order_value)
+                if model.order_value is not None
+                else None
+            ),
         )
 
     @classmethod
@@ -3600,6 +3804,7 @@ class RestToGrpc:
             name=model.name,
             creation_time=timestamp,
             size=model.size,
+            checksum=model.checksum,
         )
 
     @classmethod
@@ -3610,8 +3815,28 @@ class RestToGrpc:
             return grpc.Datatype.Uint8
         if model == rest.Datatype.FLOAT16:
             return grpc.Datatype.Float16
+        if model == rest.Datatype.TURBO4:
+            return grpc.Datatype.Turbo4
 
         raise ValueError(f"invalid Datatype model: {model}")  # pragma: no cover
+
+    @classmethod
+    def convert_memory(cls, model: rest.Memory) -> grpc.Memory:
+        if model == rest.Memory.COLD:
+            return grpc.Memory.Cold
+        if model == rest.Memory.CACHED:
+            return grpc.Memory.Cached
+        if model == rest.Memory.PINNED:
+            return grpc.Memory.Pinned
+        raise ValueError(f"invalid Memory model: {model}")  # pragma: no cover
+
+    @classmethod
+    def convert_payload_storage_params(
+        cls, model: rest.PayloadStorageParams
+    ) -> grpc.PayloadStorageParams:
+        return grpc.PayloadStorageParams(
+            memory=cls.convert_memory(model.memory) if model.memory is not None else None
+        )
 
     @classmethod
     def convert_vector_params(cls, model: rest.VectorParams) -> grpc.VectorParams:
@@ -3629,6 +3854,7 @@ class RestToGrpc:
                 else None
             ),
             on_disk=model.on_disk,
+            memory=cls.convert_memory(model.memory) if model.memory is not None else None,
             datatype=cls.convert_datatype(model.datatype) if model.datatype is not None else None,
             multivector_config=(
                 cls.convert_multivector_config(model.multivector_config)
@@ -3762,23 +3988,6 @@ class RestToGrpc:
             return [cls.convert_vector_struct(item) for item in result]
         else:
             raise ValueError(f"invalid BatchVectorStruct model: {model}")  # pragma: no cover
-
-    @classmethod
-    def convert_named_vector_struct(
-        cls, model: rest.NamedVectorStruct
-    ) -> tuple[list[float], grpc.SparseIndices | None, str | None]:
-        if isinstance(model, list):
-            return model, None, None
-        elif isinstance(model, rest.NamedVector):
-            return model.vector, None, model.name
-        elif isinstance(model, rest.NamedSparseVector):
-            return (
-                model.vector.values,
-                grpc.SparseIndices(data=model.vector.indices),
-                model.name,
-            )
-        else:
-            raise ValueError(f"invalid NamedVectorStruct model: {model}")  # pragma: no cover
 
     @classmethod
     def convert_dense_vector(cls, model: list[float]) -> grpc.DenseVector:
@@ -4215,6 +4424,7 @@ class RestToGrpc:
             min_token_len=model.min_token_len,
             max_token_len=model.max_token_len,
             on_disk=model.on_disk,
+            memory=cls.convert_memory(model.memory) if model.memory is not None else None,
             stopwords=cls.convert_stopwords(model.stopwords)
             if model.stopwords is not None
             else None,
@@ -4241,6 +4451,8 @@ class RestToGrpc:
     def convert_stemmer(cls, model: rest.StemmingAlgorithm) -> grpc.StemmingAlgorithm:
         if isinstance(model, rest.SnowballParams):
             return grpc.StemmingAlgorithm(snowball=grpc.SnowballParams(language=model.language))
+        if isinstance(model, rest.DisabledStemmerParams):
+            return grpc.StemmingAlgorithm(disabled=grpc.DisabledStemmer())
 
         raise ValueError(f"invalid StemmingAlgorithm model: {model}")  # pragma: no cover
 
@@ -4253,6 +4465,7 @@ class RestToGrpc:
             range=model.range,
             is_principal=model.is_principal,
             on_disk=model.on_disk,
+            memory=cls.convert_memory(model.memory) if model.memory is not None else None,
             enable_hnsw=model.enable_hnsw,
         )
 
@@ -4261,35 +4474,59 @@ class RestToGrpc:
         cls, model: rest.KeywordIndexParams
     ) -> grpc.KeywordIndexParams:
         return grpc.KeywordIndexParams(
-            is_tenant=model.is_tenant, on_disk=model.on_disk, enable_hnsw=model.enable_hnsw
+            is_tenant=model.is_tenant,
+            on_disk=model.on_disk,
+            enable_hnsw=model.enable_hnsw,
+            # grpc.KeywordPrefixParams is an empty message, its presence enables prefix matching,
+            # so an explicit `prefix=False` is sent as absent (which the server also treats as
+            # disabled) and is recovered as `None` when converting back
+            prefix=grpc.KeywordPrefixParams() if model.prefix else None,
+            memory=cls.convert_memory(model.memory) if model.memory is not None else None,
         )
 
     @classmethod
     def convert_float_index_params(cls, model: rest.FloatIndexParams) -> grpc.FloatIndexParams:
         return grpc.FloatIndexParams(
-            is_principal=model.is_principal, on_disk=model.on_disk, enable_hnsw=model.enable_hnsw
+            is_principal=model.is_principal,
+            on_disk=model.on_disk,
+            enable_hnsw=model.enable_hnsw,
+            memory=cls.convert_memory(model.memory) if model.memory is not None else None,
         )
 
     @classmethod
     def convert_geo_index_params(cls, model: rest.GeoIndexParams) -> grpc.GeoIndexParams:
-        return grpc.GeoIndexParams(on_disk=model.on_disk, enable_hnsw=model.enable_hnsw)
+        return grpc.GeoIndexParams(
+            on_disk=model.on_disk,
+            enable_hnsw=model.enable_hnsw,
+            memory=cls.convert_memory(model.memory) if model.memory is not None else None,
+        )
 
     @classmethod
     def convert_bool_index_params(cls, model: rest.BoolIndexParams) -> grpc.BoolIndexParams:
-        return grpc.BoolIndexParams(on_disk=model.on_disk, enable_hnsw=model.enable_hnsw)
+        return grpc.BoolIndexParams(
+            on_disk=model.on_disk,
+            enable_hnsw=model.enable_hnsw,
+            memory=cls.convert_memory(model.memory) if model.memory is not None else None,
+        )
 
     @classmethod
     def convert_datetime_index_params(
         cls, model: rest.DatetimeIndexParams
     ) -> grpc.DatetimeIndexParams:
         return grpc.DatetimeIndexParams(
-            is_principal=model.is_principal, on_disk=model.on_disk, enable_hnsw=model.enable_hnsw
+            is_principal=model.is_principal,
+            on_disk=model.on_disk,
+            enable_hnsw=model.enable_hnsw,
+            memory=cls.convert_memory(model.memory) if model.memory is not None else None,
         )
 
     @classmethod
     def convert_uuid_index_params(cls, model: rest.UuidIndexParams) -> grpc.UuidIndexParams:
         return grpc.UuidIndexParams(
-            is_tenant=model.is_tenant, on_disk=model.on_disk, enable_hnsw=model.enable_hnsw
+            is_tenant=model.is_tenant,
+            on_disk=model.on_disk,
+            enable_hnsw=model.enable_hnsw,
+            memory=cls.convert_memory(model.memory) if model.memory is not None else None,
         )
 
     @classmethod
@@ -4302,6 +4539,11 @@ class RestToGrpc:
             on_disk_payload=model.on_disk_payload,
             read_fan_out_factor=model.read_fan_out_factor,
             read_fan_out_delay_ms=model.read_fan_out_delay_ms,
+            payload=(
+                cls.convert_payload_storage_params(model.payload)
+                if model.payload is not None
+                else None
+            ),
         )
 
     @classmethod
@@ -4309,6 +4551,11 @@ class RestToGrpc:
         return grpc.LookupLocation(
             collection_name=model.collection,
             vector_name=model.vector,
+            shard_key_selector=(
+                cls.convert_shard_key_selector(model.shard_key)
+                if model.shard_key is not None
+                else None
+            ),
         )
 
     @classmethod
@@ -4356,6 +4603,7 @@ class RestToGrpc:
             type=grpc.QuantizationType.Int8,
             quantile=model.quantile,
             always_ram=model.always_ram,
+            memory=cls.convert_memory(model.memory) if model.memory is not None else None,
         )
 
     @classmethod
@@ -4365,6 +4613,7 @@ class RestToGrpc:
         return grpc.ProductQuantization(
             compression=cls.convert_compression_ratio(model.compression),
             always_ram=model.always_ram,
+            memory=cls.convert_memory(model.memory) if model.memory is not None else None,
         )
 
     @classmethod
@@ -4379,6 +4628,7 @@ class RestToGrpc:
             query_encoding=cls.convert_binary_quantization_query_encoding(model.query_encoding)
             if model.query_encoding is not None
             else None,
+            memory=cls.convert_memory(model.memory) if model.memory is not None else None,
         )
 
     @classmethod
@@ -4425,6 +4675,30 @@ class RestToGrpc:
         )  # pragma: no cover
 
     @classmethod
+    def convert_turbo_quantization_config(
+        cls, model: rest.TurboQuantQuantizationConfig
+    ) -> grpc.TurboQuantization:
+        return grpc.TurboQuantization(
+            always_ram=model.always_ram,
+            bits=(
+                cls.convert_turbo_quant_bit_size(model.bits) if model.bits is not None else None
+            ),
+            memory=cls.convert_memory(model.memory) if model.memory is not None else None,
+        )
+
+    @classmethod
+    def convert_turbo_quant_bit_size(cls, model: rest.TurboQuantBitSize) -> grpc.TurboQuantBitSize:
+        if model == rest.TurboQuantBitSize.BITS1:
+            return grpc.TurboQuantBitSize.Bits1
+        if model == rest.TurboQuantBitSize.BITS1_5:
+            return grpc.TurboQuantBitSize.Bits1_5
+        if model == rest.TurboQuantBitSize.BITS2:
+            return grpc.TurboQuantBitSize.Bits2
+        if model == rest.TurboQuantBitSize.BITS4:
+            return grpc.TurboQuantBitSize.Bits4
+        raise ValueError(f"invalid TurboQuantBitSize model: {model}")  # pragma: no cover
+
+    @classmethod
     def convert_compression_ratio(cls, model: rest.CompressionRatio) -> grpc.CompressionRatio:
         if model == rest.CompressionRatio.X4:
             return grpc.CompressionRatio.x4
@@ -4455,8 +4729,11 @@ class RestToGrpc:
             return grpc.QuantizationConfig(
                 binary=cls.convert_binary_quantization_config(model.binary)
             )
-        else:
-            raise ValueError(f"invalid QuantizationConfig model: {model}")  # pragma: no cover
+        if isinstance(model, rest.TurboQuantization):
+            return grpc.QuantizationConfig(
+                turboquant=cls.convert_turbo_quantization_config(model.turbo)
+            )
+        raise ValueError(f"invalid QuantizationConfig model: {model}")  # pragma: no cover
 
     @classmethod
     def convert_quantization_search_params(
@@ -4539,12 +4816,15 @@ class RestToGrpc:
             return grpc.QuantizationConfigDiff(
                 binary=cls.convert_binary_quantization_config(model.binary)
             )
+        if isinstance(model, rest.TurboQuantization):
+            return grpc.QuantizationConfigDiff(
+                turboquant=cls.convert_turbo_quantization_config(model.turbo)
+            )
         if model == rest.Disabled.DISABLED:
             return grpc.QuantizationConfigDiff(
                 disabled=grpc.Disabled(),
             )
-        else:
-            raise ValueError(f"invalid QuantizationConfigDiff model: {model}")  # pragma: no cover
+        raise ValueError(f"invalid QuantizationConfigDiff model: {model}")  # pragma: no cover
 
     @classmethod
     def convert_vector_params_diff(cls, model: rest.VectorParamsDiff) -> grpc.VectorParamsDiff:
@@ -4560,6 +4840,7 @@ class RestToGrpc:
                 else None
             ),
             on_disk=model.on_disk,
+            memory=cls.convert_memory(model.memory) if model.memory is not None else None,
         )
 
     @classmethod
@@ -4614,7 +4895,7 @@ class RestToGrpc:
         if isinstance(model, rest.UpsertOperation):
             shard_key_selector = (
                 cls.convert_shard_key_selector(model.upsert.shard_key)
-                if model.upsert.shard_key
+                if model.upsert.shard_key is not None
                 else None
             )
             update_filter = (
@@ -4638,7 +4919,7 @@ class RestToGrpc:
         elif isinstance(model, rest.DeleteOperation):
             shard_key_selector = (
                 cls.convert_shard_key_selector(model.delete.shard_key)
-                if model.delete.shard_key
+                if model.delete.shard_key is not None
                 else None
             )
             points_selector = cls.convert_points_selector(model.delete)
@@ -4659,7 +4940,7 @@ class RestToGrpc:
 
             shard_key_selector = (
                 cls.convert_shard_key_selector(model.set_payload.shard_key)
-                if model.set_payload.shard_key
+                if model.set_payload.shard_key is not None
                 else None
             )
 
@@ -4683,7 +4964,7 @@ class RestToGrpc:
 
             shard_key_selector = (
                 cls.convert_shard_key_selector(model.overwrite_payload.shard_key)
-                if model.overwrite_payload.shard_key
+                if model.overwrite_payload.shard_key is not None
                 else None
             )
 
@@ -4707,7 +4988,7 @@ class RestToGrpc:
 
             shard_key_selector = (
                 cls.convert_shard_key_selector(model.delete_payload.shard_key)
-                if model.delete_payload.shard_key
+                if model.delete_payload.shard_key is not None
                 else None
             )
 
@@ -4721,7 +5002,7 @@ class RestToGrpc:
         elif isinstance(model, rest.ClearPayloadOperation):
             shard_key_selector = (
                 cls.convert_shard_key_selector(model.clear_payload.shard_key)
-                if model.clear_payload.shard_key
+                if model.clear_payload.shard_key is not None
                 else None
             )
             points_selector = cls.convert_points_selector(model.clear_payload)
@@ -4735,7 +5016,7 @@ class RestToGrpc:
         elif isinstance(model, rest.UpdateVectorsOperation):
             shard_key_selector = (
                 cls.convert_shard_key_selector(model.update_vectors.shard_key)
-                if model.update_vectors.shard_key
+                if model.update_vectors.shard_key is not None
                 else None
             )
             update_filter = (
@@ -4764,7 +5045,7 @@ class RestToGrpc:
 
             shard_key_selector = (
                 cls.convert_shard_key_selector(model.delete_vectors.shard_key)
-                if model.delete_vectors.shard_key
+                if model.delete_vectors.shard_key is not None
                 else None
             )
 
@@ -4796,6 +5077,7 @@ class RestToGrpc:
                 model.full_scan_threshold if model.full_scan_threshold is not None else None
             ),
             on_disk=model.on_disk if model.on_disk is not None else None,
+            memory=cls.convert_memory(model.memory) if model.memory is not None else None,
             datatype=cls.convert_datatype(model.datatype) if model.datatype is not None else None,
         )
 
@@ -5130,6 +5412,7 @@ class RestToGrpc:
             search_allow_exact=model.search_allow_exact,
             search_max_oversampling=model.search_max_oversampling,
             upsert_max_batchsize=model.upsert_max_batchsize,
+            search_max_batchsize=model.search_max_batchsize,
             max_collection_vector_size_bytes=model.max_collection_vector_size_bytes,
             read_rate_limit=model.read_rate_limit,
             write_rate_limit=model.write_rate_limit,
@@ -5148,6 +5431,7 @@ class RestToGrpc:
                 else None
             ),
             max_payload_index_count=model.max_payload_index_count,
+            max_resident_memory_percent=model.max_resident_memory_percent,
         )
 
     @classmethod
@@ -5164,6 +5448,7 @@ class RestToGrpc:
             search_allow_exact=model.search_allow_exact,
             search_max_oversampling=model.search_max_oversampling,
             upsert_max_batchsize=model.upsert_max_batchsize,
+            search_max_batchsize=model.search_max_batchsize,
             max_collection_vector_size_bytes=model.max_collection_vector_size_bytes,
             read_rate_limit=model.read_rate_limit,
             write_rate_limit=model.write_rate_limit,
@@ -5182,6 +5467,7 @@ class RestToGrpc:
                 else None
             ),
             max_payload_index_count=model.max_payload_index_count,
+            max_resident_memory_percent=model.max_resident_memory_percent,
         )
 
     @classmethod

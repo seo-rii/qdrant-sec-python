@@ -594,3 +594,134 @@ def test_optimizers_config_diff_max_threads():
     assert restored_grpc_opt_conf.max_optimization_threads == q_grpc.MaxOptimizationThreads(
         value=value
     )
+
+
+def test_convert_points_update_operation_falsy_shard_key():
+    from qdrant_client import models
+    from qdrant_client.conversions.conversion import GrpcToRest, RestToGrpc
+
+    point = models.PointStruct(id=1, vector=[1.0, 2.0], payload={"my_payload": 1})
+    point_vector = models.PointVectors(id=1, vector=[1.0, 2.0])
+
+    for shard_key in (0, ""):
+        operations = [
+            models.UpsertOperation(upsert=models.PointsList(points=[point], shard_key=shard_key)),
+            models.DeleteOperation(delete=models.PointIdsList(points=[1], shard_key=shard_key)),
+            models.SetPayloadOperation(
+                set_payload=models.SetPayload(
+                    payload={"my_payload": 1}, points=[1], shard_key=shard_key
+                )
+            ),
+            models.OverwritePayloadOperation(
+                overwrite_payload=models.SetPayload(
+                    payload={"my_payload": 1}, points=[1], shard_key=shard_key
+                )
+            ),
+            models.DeletePayloadOperation(
+                delete_payload=models.DeletePayload(
+                    keys=["my_payload"], points=[1], shard_key=shard_key
+                )
+            ),
+            models.ClearPayloadOperation(
+                clear_payload=models.PointIdsList(points=[1], shard_key=shard_key)
+            ),
+            models.UpdateVectorsOperation(
+                update_vectors=models.UpdateVectors(points=[point_vector], shard_key=shard_key)
+            ),
+            models.DeleteVectorsOperation(
+                delete_vectors=models.DeleteVectors(
+                    points=[1], vector=["image"], shard_key=shard_key
+                )
+            ),
+        ]
+
+        for operation in operations:
+            grpc_operation = RestToGrpc.convert_update_operation(operation)
+            inner = getattr(grpc_operation, grpc_operation.WhichOneof("operation"))
+
+            assert inner.HasField(
+                "shard_key_selector"
+            ), f"{type(operation).__name__} dropped shard_key={shard_key!r}"
+            assert GrpcToRest.convert_shard_key_selector(inner.shard_key_selector) == shard_key
+
+
+def test_convert_keyword_index_params_prefix():
+    from qdrant_client import models
+    from qdrant_client.conversions.conversion import GrpcToRest, RestToGrpc
+
+    def round_trip(prefix):
+        rest_params = models.KeywordIndexParams(
+            type=models.KeywordIndexType.KEYWORD, prefix=prefix
+        )
+        grpc_params = RestToGrpc.convert_keyword_index_params(rest_params)
+        return grpc_params, GrpcToRest.convert_keyword_index_params(grpc_params)
+
+    grpc_params, recovered = round_trip(True)
+    assert grpc_params.HasField("prefix")
+    assert recovered.prefix is True
+
+    grpc_params, recovered = round_trip(None)
+    assert not grpc_params.HasField("prefix")
+    assert recovered.prefix is None
+
+    # grpc.KeywordPrefixParams is an empty message whose presence enables prefix matching,
+    # so an explicit `prefix=False` cannot be represented in grpc: it is sent as absent
+    # (which the server also treats as disabled) and is recovered as `None`
+    grpc_params, recovered = round_trip(False)
+    assert not grpc_params.HasField("prefix")
+    assert recovered.prefix is None
+
+
+def test_convert_update_result_operation_id_presence():
+    from qdrant_client import grpc
+    from qdrant_client.conversions.conversion import GrpcToRest, RestToGrpc
+
+    # `optional uint64 operation_id` carries explicit presence: the server leaves it
+    # unset for updates that were not assigned a sequence number
+    absent = grpc.UpdateResult(status=grpc.UpdateStatus.Completed)
+    assert not absent.HasField("operation_id")
+    assert GrpcToRest.convert_update_result(absent).operation_id is None
+    assert not RestToGrpc.convert_update_result(GrpcToRest.convert_update_result(absent)).HasField(
+        "operation_id"
+    )
+
+    # a real operation id of 0 must stay distinguishable from "no operation id"
+    zero = grpc.UpdateResult(operation_id=0, status=grpc.UpdateStatus.Completed)
+    assert GrpcToRest.convert_update_result(zero).operation_id == 0
+    round_tripped = RestToGrpc.convert_update_result(GrpcToRest.convert_update_result(zero))
+    assert round_tripped.HasField("operation_id")
+    assert round_tripped.operation_id == 0
+
+
+def test_convert_collection_info_points_count_presence():
+    from qdrant_client import grpc
+    from qdrant_client.conversions.conversion import GrpcToRest, RestToGrpc
+
+    config = grpc.CollectionConfig(
+        params=grpc.CollectionParams(shard_number=1),
+        hnsw_config=grpc.HnswConfigDiff(m=16, ef_construct=100, full_scan_threshold=10000),
+        optimizer_config=grpc.OptimizersConfigDiff(default_segment_number=2),
+        wal_config=grpc.WalConfigDiff(wal_capacity_mb=32, wal_segments_ahead=0),
+    )
+
+    # `optional uint64 points_count` carries explicit presence: an absent count means
+    # "not available", which is distinct from a collection that holds zero points.
+    absent = grpc.CollectionInfo(
+        status=grpc.CollectionStatus.Green,
+        optimizer_status=grpc.OptimizerStatus(ok=True),
+        segments_count=1,
+        config=config,
+    )
+    assert not absent.HasField("points_count")
+    assert GrpcToRest.convert_collection_info(absent).points_count is None
+    assert not RestToGrpc.convert_collection_info(
+        GrpcToRest.convert_collection_info(absent)
+    ).HasField("points_count")
+
+    zero = grpc.CollectionInfo()
+    zero.CopyFrom(absent)
+    zero.points_count = 0
+    assert GrpcToRest.convert_collection_info(zero).points_count == 0
+    round_tripped = RestToGrpc.convert_collection_info(GrpcToRest.convert_collection_info(zero))
+    assert round_tripped.HasField("points_count")
+    assert round_tripped.points_count == 0

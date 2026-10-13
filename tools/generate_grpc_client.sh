@@ -50,6 +50,8 @@ rm -f $CLIENT_DIR/shard_snapshots_service.proto
 rm -f $CLIENT_DIR/telemetry_internal.proto
 rm -f $CLIENT_DIR/raft_service.proto
 rm -f $CLIENT_DIR/health_check.proto
+rm -f $CLIENT_DIR/storage_read_service.proto
+rm -f $CLIENT_DIR/quota_internal.proto
 
 # Clean qdrant.proto references to those removed files
 cat $CLIENT_DIR/qdrant.proto \
@@ -59,6 +61,8 @@ cat $CLIENT_DIR/qdrant.proto \
  | grep -v 'shard_snapshots_service.proto' \
  | grep -v 'raft_service.proto' \
  | grep -v 'health_check.proto' \
+ | grep -v 'storage_read_service.proto' \
+ | grep -v 'quota_internal.proto' \
   > $CLIENT_DIR/qdrant_tmp.proto
 mv "$CLIENT_DIR/qdrant_tmp.proto" "$CLIENT_DIR/qdrant.proto"
 

@@ -34,6 +34,29 @@ from qdrant_client.local.local_collection import (
 META_INFO_FILENAME = "meta.json"
 
 
+def _parse_search_params(search_params: types.SearchParams | None) -> types.SearchParams | None:
+    """Coerce a plain dict, which the public API accepts in place of any REST model."""
+    if isinstance(search_params, dict):
+        return rest_models.SearchParams(**search_params)
+    return search_params
+
+
+def _has_ignored_search_params(search_params: types.SearchParams | None) -> bool:
+    """`idf` is the only `SearchParams` field local mode acts on: it scopes the IDF corpus, which
+    affects scores rather than the index traversal. Everything else describes index behaviour that
+    an exact brute-force search has no use for.
+    """
+    if search_params is None:
+        return False
+    return bool(
+        search_params.hnsw_ef
+        or search_params.quantization
+        or search_params.acorn
+        or search_params.exact
+        or search_params.indexed_only
+    )
+
+
 class AsyncQdrantLocal(AsyncQdrantBase):
     """
     Everything Qdrant server can do, but locally.
@@ -46,6 +69,7 @@ class AsyncQdrantLocal(AsyncQdrantBase):
     """
 
     LARGE_DATA_THRESHOLD = 20000
+    MMR_CANDIDATES_LIMIT_MAX = 16384
 
     def __init__(self, location: str, force_disable_check_same_thread: bool = False) -> None:
         """
@@ -165,33 +189,41 @@ class AsyncQdrantLocal(AsyncQdrantBase):
             return self.collections[self.aliases[collection_name]]
         raise ValueError(f"Collection {collection_name} not found")
 
-    def search(
-        self,
-        collection_name: str,
-        query_vector: types.NumpyArray
-        | Sequence[float]
-        | tuple[str, list[float]]
-        | types.NamedVector
-        | types.NamedSparseVector,
-        query_filter: types.Filter | None = None,
-        search_params: types.SearchParams | None = None,
-        limit: int = 10,
-        offset: int | None = None,
-        with_payload: bool | Sequence[str] | types.PayloadSelector = True,
-        with_vectors: bool | Sequence[str] = False,
-        score_threshold: float | None = None,
-        **kwargs: Any,
-    ) -> list[types.ScoredPoint]:
-        collection = self._get_collection(collection_name)
-        return collection.search(
-            query_vector=query_vector,
-            query_filter=query_filter,
-            limit=limit,
-            offset=offset,
-            with_payload=with_payload,
-            with_vectors=with_vectors,
-            score_threshold=score_threshold,
-        )
+    @classmethod
+    def _validate_query(cls, query: types.Query | None) -> None:
+        if isinstance(query, rest_models.RrfQuery):
+            if query.rrf.k is not None and query.rrf.k < 1:
+                raise ValueError(f"rrf k value {query.rrf.k} is invalid. Must be 1 or larger.")
+        elif isinstance(query, rest_models.NearestQuery):
+            mmr = query.mmr
+            if mmr is not None and mmr.candidates_limit is not None:
+                if mmr.candidates_limit < 0:
+                    raise ValueError(
+                        f"mmr candidates_limit value {mmr.candidates_limit} is invalid. Must be 0 or larger."
+                    )
+                if mmr.candidates_limit > cls.MMR_CANDIDATES_LIMIT_MAX:
+                    raise ValueError(
+                        f"mmr candidates_limit value {mmr.candidates_limit} is invalid. Must be {cls.MMR_CANDIDATES_LIMIT_MAX} or smaller."
+                    )
+        elif isinstance(query, rest_models.RelevanceFeedbackQuery):
+            naive = query.relevance_feedback.strategy.naive
+            if naive.b < 0:
+                raise ValueError(
+                    f"naive feedback b value {naive.b} is invalid. Must be 0 or larger."
+                )
+
+    @classmethod
+    def _validate_prefetch(cls, prefetch: types.Prefetch | list[types.Prefetch] | None) -> None:
+        if prefetch is None:
+            return
+        prefetches = prefetch if isinstance(prefetch, list) else [prefetch]
+        for item in prefetches:
+            if item.limit is not None and item.limit < 1:
+                raise ValueError(
+                    f"prefetch limit value {item.limit} is invalid. Must be 1 or larger."
+                )
+            cls._validate_query(item.query)
+            cls._validate_prefetch(item.prefetch)
 
     async def search_matrix_offsets(
         self,
@@ -202,6 +234,10 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         using: str | None = None,
         **kwargs: Any,
     ) -> types.SearchMatrixOffsetsResponse:
+        if limit < 1:
+            raise ValueError(f"limit value {limit} is invalid. Must be 1 or larger.")
+        if sample < 2:
+            raise ValueError(f"sample value {sample} is invalid. Must be 2 or larger.")
         collection = self._get_collection(collection_name)
         return collection.search_matrix_offsets(
             query_filter=query_filter, limit=limit, sample=sample, using=using
@@ -216,6 +252,10 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         using: str | None = None,
         **kwargs: Any,
     ) -> types.SearchMatrixPairsResponse:
+        if limit < 1:
+            raise ValueError(f"limit value {limit} is invalid. Must be 1 or larger.")
+        if sample < 2:
+            raise ValueError(f"sample value {sample} is invalid. Must be 2 or larger.")
         collection = self._get_collection(collection_name)
         return collection.search_matrix_pairs(
             query_filter=query_filter, limit=limit, sample=sample, using=using
@@ -240,14 +280,6 @@ class AsyncQdrantLocal(AsyncQdrantBase):
             if lookup_from is not None and lookup_from.vector is not None
             else search_in_vector_name
         )
-        sparse = vector_name in collection.sparse_vectors
-        multi = vector_name in collection.multivectors
-        if sparse:
-            collection_vectors = collection.sparse_vectors
-        elif multi:
-            collection_vectors = collection.multivectors
-        else:
-            collection_vectors = collection.vectors
         mentioned_ids: set[types.PointId] = set()
 
         def input_into_vector(vector_input: types.VectorInput) -> types.VectorInput:
@@ -255,15 +287,7 @@ class AsyncQdrantLocal(AsyncQdrantBase):
                 if isinstance(vector_input, uuid.UUID):
                     vector_input = str(vector_input)
                 point_id = vector_input
-                if point_id not in collection.ids:
-                    raise ValueError(f"Point {point_id} is not found in the collection")
-                idx = collection.ids[point_id]
-                if vector_name in collection_vectors:
-                    vec = collection_vectors[vector_name][idx]
-                else:
-                    raise ValueError(f"Vector {vector_name} not found")
-                if isinstance(vec, np.ndarray):
-                    vec = vec.tolist()
+                vec = collection._vector_by_point_id(vector_name, point_id)
                 if collection_name == lookup_collection_name:
                     mentioned_ids.add(point_id)
                 return vec
@@ -311,6 +335,8 @@ class AsyncQdrantLocal(AsyncQdrantBase):
             pass
         elif isinstance(query, rest_models.RrfQuery):
             pass
+        elif query is not None and (not isinstance(query, get_args(rest_models.Query))):
+            query = rest_models.NearestQuery(nearest=input_into_vector(query))
         return (query, mentioned_ids)
 
     def _resolve_prefetches_input(
@@ -323,9 +349,6 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         prefetches = []
         if isinstance(prefetch, types.Prefetch):
             prefetches = [prefetch]
-            prefetches.extend(
-                prefetch.prefetch if isinstance(prefetch.prefetch, list) else [prefetch.prefetch]
-            )
         elif isinstance(prefetch, Sequence):
             prefetches = list(prefetch)
         return [
@@ -358,13 +381,26 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         search_params: types.SearchParams | None = None,
         limit: int = 10,
         offset: int | None = None,
-        with_payload: bool | Sequence[str] | types.PayloadSelector = True,
-        with_vectors: bool | Sequence[str] = False,
+        with_payload: types.WithPayloadInterface = True,
+        with_vectors: types.WithVector = False,
         score_threshold: float | None = None,
         lookup_from: types.LookupLocation | None = None,
         **kwargs: Any,
     ) -> types.QueryResponse:
+        if limit < 1:
+            raise ValueError(f"limit value {limit} is invalid. Must be 1 or larger.")
+        if offset is not None and offset < 0:
+            raise ValueError(f"offset value {offset} is invalid. Must be 0 or larger.")
+        self._validate_query(query)
+        self._validate_prefetch(prefetch)
         collection = self._get_collection(collection_name)
+        search_params = _parse_search_params(search_params)
+        if _has_ignored_search_params(search_params):
+            show_warning_once(
+                message="Local mode performs exact (brute-force) search, so `search_params` has no effect, with the exception of `idf`.",
+                idx="local_query_points_search_params_ignored",
+                stacklevel=5,
+            )
         if query is not None:
             (query, mentioned_ids) = self._resolve_query_input(
                 collection_name, query, using, lookup_from
@@ -381,6 +417,7 @@ class AsyncQdrantLocal(AsyncQdrantBase):
             offset=offset or 0,
             with_payload=with_payload,
             with_vectors=with_vectors,
+            search_params=search_params,
         )
 
     async def query_batch_points(
@@ -392,7 +429,8 @@ class AsyncQdrantLocal(AsyncQdrantBase):
                 query=request.query,
                 prefetch=request.prefetch,
                 query_filter=request.filter,
-                limit=request.limit or 10,
+                search_params=request.params,
+                limit=request.limit if request.limit is not None else 10,
                 offset=request.offset,
                 with_payload=request.with_payload,
                 with_vectors=request.with_vector,
@@ -423,14 +461,27 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         search_params: types.SearchParams | None = None,
         limit: int = 10,
         group_size: int = 3,
-        with_payload: bool | Sequence[str] | types.PayloadSelector = True,
-        with_vectors: bool | Sequence[str] = False,
+        with_payload: types.WithPayloadInterface = True,
+        with_vectors: types.WithVector = False,
         score_threshold: float | None = None,
         with_lookup: types.WithLookupInterface | None = None,
         lookup_from: types.LookupLocation | None = None,
         **kwargs: Any,
     ) -> types.GroupsResult:
+        if limit < 1:
+            raise ValueError(f"limit value {limit} is invalid. Must be 1 or larger.")
+        if group_size < 1:
+            raise ValueError(f"group_size value {group_size} is invalid. Must be 1 or larger.")
+        self._validate_query(query)
+        self._validate_prefetch(prefetch)
         collection = self._get_collection(collection_name)
+        search_params = _parse_search_params(search_params)
+        if _has_ignored_search_params(search_params):
+            show_warning_once(
+                message="Local mode performs exact (brute-force) search, so `search_params` has no effect, with the exception of `idf`.",
+                idx="local_query_points_search_params_ignored",
+                stacklevel=5,
+            )
         if query is not None:
             (query, mentioned_ids) = self._resolve_query_input(
                 collection_name, query, using, lookup_from
@@ -464,10 +515,12 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         limit: int = 10,
         order_by: types.OrderBy | None = None,
         offset: types.PointId | None = None,
-        with_payload: bool | Sequence[str] | types.PayloadSelector = True,
-        with_vectors: bool | Sequence[str] = False,
+        with_payload: types.WithPayloadInterface = True,
+        with_vectors: types.WithVector = False,
         **kwargs: Any,
     ) -> tuple[list[types.Record], types.PointId | None]:
+        if limit < 1:
+            raise ValueError(f"limit value {limit} is invalid. Must be 1 or larger.")
         collection = self._get_collection(collection_name)
         return collection.scroll(
             scroll_filter=scroll_filter,
@@ -497,6 +550,8 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         exact: bool = False,
         **kwargs: Any,
     ) -> types.FacetResponse:
+        if limit < 1:
+            raise ValueError(f"limit value {limit} is invalid. Must be 1 or larger.")
         collection = self._get_collection(collection_name)
         return collection.facet(key=key, facet_filter=facet_filter, limit=limit)
 
@@ -538,8 +593,8 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         self,
         collection_name: str,
         ids: Sequence[types.PointId],
-        with_payload: bool | Sequence[str] | types.PayloadSelector = True,
-        with_vectors: bool | Sequence[str] = False,
+        with_payload: types.WithPayloadInterface = True,
+        with_vectors: types.WithVector = False,
         **kwargs: Any,
     ) -> list[types.Record]:
         collection = self._get_collection(collection_name)
@@ -732,6 +787,7 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         sparse_vectors_config: Mapping[str, types.SparseVectorParams] | None = None,
         metadata: types.Payload | None = None,
         encryption_config: types.CollectionEncryptionConfig | None = None,
+        payload: types.PayloadStorageParams | None = None,
         **kwargs: Any,
     ) -> bool:
         if self.closed:
@@ -761,11 +817,16 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         vectors_config: types.VectorParams | Mapping[str, types.VectorParams] | None = None,
         sparse_vectors_config: Mapping[str, types.SparseVectorParams] | None = None,
         metadata: types.Payload | None = None,
+        payload: types.PayloadStorageParams | None = None,
         **kwargs: Any,
     ) -> bool:
         await self.delete_collection(collection_name)
         return await self.create_collection(
-            collection_name, vectors_config, sparse_vectors_config, metadata=metadata
+            collection_name,
+            vectors_config,
+            sparse_vectors_config,
+            metadata=metadata,
+            payload=payload,
         )
 
     def upload_points(
@@ -817,9 +878,8 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         if isinstance(vectors, dict) and any(
             (isinstance(v, np.ndarray) for v in vectors.values())
         ):
-            assert (
-                len(set([arr.shape[0] for arr in vectors.values()])) == 1
-            ), "Each named vector should have the same number of vectors"
+            if len(set([arr.shape[0] for arr in vectors.values()])) != 1:
+                raise ValueError("Each named vector should have the same number of vectors")
             num_vectors = next(iter(vectors.values())).shape[0]
             vectors = [
                 {name: vectors[name][i].tolist() for name in vectors.keys()}
@@ -931,6 +991,31 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         raise NotImplementedError(
             "qdrant-sec runtime resource-key administration is not supported in local Qdrant."
         )
+
+    async def create_vector_name(
+        self,
+        collection_name: str,
+        vector_name: str,
+        vector_name_config: types.VectorNameConfig,
+        **kwargs: Any,
+    ) -> types.UpdateResult:
+        collection = self._get_collection(collection_name)
+        if isinstance(vector_name_config, rest_models.DenseVectorNameConfig):
+            collection.create_dense_vector_name(vector_name, vector_name_config.dense)
+        elif isinstance(vector_name_config, rest_models.SparseVectorNameConfig):
+            collection.create_sparse_vector_name(vector_name, vector_name_config.sparse)
+        else:
+            raise ValueError(f"Unsupported vector name config type: {type(vector_name_config)}")
+        self._save()
+        return self._default_update_result()
+
+    async def delete_vector_name(
+        self, collection_name: str, vector_name: str, **kwargs: Any
+    ) -> types.UpdateResult:
+        collection = self._get_collection(collection_name)
+        collection.delete_vector_name(vector_name)
+        self._save()
+        return self._default_update_result()
 
     async def list_snapshots(
         self, collection_name: str, **kwargs: Any

@@ -62,7 +62,7 @@ class QdrantClient(QdrantFastembedMixin):
             Default: `None`
         timeout:
             Timeout for REST and gRPC API requests.
-            Default: 5 seconds for REST and unlimited for gRPC
+            Default: 5 seconds for both REST and gRPC (when timeout is None)
         host: Host name of Qdrant service. If url and host are None, set to 'localhost'.
             Default: `None`
         path: Persistence path for QdrantLocal. Default: `None`
@@ -285,8 +285,8 @@ class QdrantClient(QdrantFastembedMixin):
         search_params: types.SearchParams | None = None,
         limit: int = 10,
         offset: int | None = None,
-        with_payload: bool | Sequence[str] | types.PayloadSelector = True,
-        with_vectors: bool | Sequence[str] = False,
+        with_payload: types.WithPayloadInterface = True,
+        with_vectors: types.WithVector = False,
         score_threshold: float | None = None,
         lookup_from: types.LookupLocation | None = None,
         consistency: types.ReadConsistency | None = None,
@@ -459,8 +459,8 @@ class QdrantClient(QdrantFastembedMixin):
         search_params: types.SearchParams | None = None,
         limit: int = 10,
         group_size: int = 3,
-        with_payload: bool | Sequence[str] | types.PayloadSelector = True,
-        with_vectors: bool | Sequence[str] = False,
+        with_payload: types.WithPayloadInterface = True,
+        with_vectors: types.WithVector = False,
         score_threshold: float | None = None,
         with_lookup: types.WithLookupInterface | None = None,
         lookup_from: types.LookupLocation | None = None,
@@ -709,8 +709,8 @@ class QdrantClient(QdrantFastembedMixin):
         limit: int = 10,
         order_by: types.OrderBy | None = None,
         offset: types.PointId | None = None,
-        with_payload: bool | Sequence[str] | types.PayloadSelector = True,
-        with_vectors: bool | Sequence[str] = False,
+        with_payload: types.WithPayloadInterface = True,
+        with_vectors: types.WithVector = False,
         consistency: types.ReadConsistency | None = None,
         shard_key_selector: types.ShardKeySelector | None = None,
         timeout: int | None = None,
@@ -1079,8 +1079,8 @@ class QdrantClient(QdrantFastembedMixin):
         self,
         collection_name: str,
         ids: Sequence[types.PointId],
-        with_payload: bool | Sequence[str] | types.PayloadSelector = True,
-        with_vectors: bool | Sequence[str] = False,
+        with_payload: types.WithPayloadInterface = True,
+        with_vectors: types.WithVector = False,
         consistency: types.ReadConsistency | None = None,
         shard_key_selector: types.ShardKeySelector | None = None,
         timeout: int | None = None,
@@ -1605,10 +1605,16 @@ class QdrantClient(QdrantFastembedMixin):
         Args:
             collection_name: Name of the collection
 
+        Raises:
+            ValueError: If the collection name is empty.
+
         Returns:
             True if collection exists, False if not
         """
         assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
+
+        if not collection_name:
+            raise ValueError("Collection name must not be empty")
 
         return self._client.collection_exists(collection_name=collection_name, **kwargs)
 
@@ -1706,6 +1712,7 @@ class QdrantClient(QdrantFastembedMixin):
         strict_mode_config: types.StrictModeConfig | None = None,
         metadata: types.Payload | None = None,
         encryption_config: types.CollectionEncryptionConfig | Mapping[str, Any] | str | None = None,
+        payload: types.PayloadStorageParams | None = None,
         **kwargs: Any,
     ) -> bool:
         """Create empty collection with given parameters
@@ -1753,6 +1760,9 @@ class QdrantClient(QdrantFastembedMixin):
             strict_mode_config: Configure limitations for the collection, such as max size, rate limits, etc.
             metadata: Arbitrary JSON-like metadata for the collection
             encryption_config: qdrant-sec collection encryption rules. Secret key material is not stored here.
+            payload:
+                Configuration of the payload storage, e.g. the memory placement of the payload.
+                Overrides the deprecated `on_disk_payload` flag if both are set.
 
         Returns:
             Operation result
@@ -1776,6 +1786,7 @@ class QdrantClient(QdrantFastembedMixin):
             strict_mode_config=strict_mode_config,
             metadata=metadata,
             encryption_config=encryption_config,
+            payload=payload,
             **kwargs,
         )
 
@@ -1798,6 +1809,7 @@ class QdrantClient(QdrantFastembedMixin):
         timeout: int | None = None,
         strict_mode_config: types.StrictModeConfig | None = None,
         metadata: types.Payload | None = None,
+        payload: types.PayloadStorageParams | None = None,
         **kwargs: Any,
     ) -> bool:
         """Delete and create empty collection with given parameters
@@ -1844,6 +1856,9 @@ class QdrantClient(QdrantFastembedMixin):
                 If timeout is reached - request will return with service error.
             strict_mode_config: Configure limitations for the collection, such as max size, rate limits, etc.
             metadata: Arbitrary JSON metadata for the collection
+            payload:
+                Configuration of the payload storage, e.g. the memory placement of the payload.
+                Overrides the deprecated `on_disk_payload` flag if both are set.
 
         Returns:
             Operation result
@@ -1873,6 +1888,7 @@ class QdrantClient(QdrantFastembedMixin):
             sparse_vectors_config=sparse_vectors_config,
             strict_mode_config=strict_mode_config,
             metadata=metadata,
+            payload=payload,
             **kwargs,
         )
 
@@ -2138,6 +2154,51 @@ class QdrantClient(QdrantFastembedMixin):
             **kwargs,
         )
 
+    def create_vector_name(
+        self,
+        collection_name: str,
+        vector_name: str,
+        vector_name_config: types.VectorNameConfig,
+        wait: bool = True,
+        ordering: types.WriteOrdering | None = None,
+        timeout: int | None = None,
+        **kwargs: Any,
+    ) -> types.UpdateResult:
+        """Create a new named vector on an existing collection.
+
+        Args:
+            collection_name: Name of the collection
+            vector_name: Name of the new vector
+            vector_name_config: Configuration for the new vector - either dense or sparse
+            wait: Await for the results to be processed.
+
+                - If `true`, result will be returned only when all changes are applied
+                - If `false`, result will be returned immediately after the confirmation of receiving.
+            ordering (Optional[WriteOrdering]): Define strategy for ordering of the points. Possible values:
+
+                - `weak` (default) - write operations may be reordered, works faster
+                - `medium` - write operations go through dynamically selected leader, may be inconsistent for a short period of time in case of leader change
+                - `strong` - Write operations go through the permanent leader, consistent, but may be unavailable if leader is down
+
+            timeout:
+                Wait for operation commit timeout in seconds.
+                If timeout is reached, server will return `WAIT_TIMEOUT` status, meaning that operation was accepted but not yet applied
+
+        Returns:
+            Operation Result
+        """
+        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
+
+        return self._client.create_vector_name(
+            collection_name=collection_name,
+            vector_name=vector_name,
+            vector_name_config=vector_name_config,
+            wait=wait,
+            ordering=ordering,
+            timeout=timeout,
+            **kwargs,
+        )
+
     def run_payloads_for_crypto_migration(
         self,
         collection_name: str,
@@ -2155,6 +2216,48 @@ class QdrantClient(QdrantFastembedMixin):
             active_rk_id=active_rk_id,
             retired_rk_id=retired_rk_id,
             dry_run=dry_run,
+            timeout=timeout,
+            **kwargs,
+        )
+
+    def delete_vector_name(
+        self,
+        collection_name: str,
+        vector_name: str,
+        wait: bool = True,
+        ordering: types.WriteOrdering | None = None,
+        timeout: int | None = None,
+        **kwargs: Any,
+    ) -> types.UpdateResult:
+        """Delete a named vector from a collection.
+
+        Args:
+            collection_name: Name of the collection
+            vector_name: Name of the vector to delete
+            wait: Await for the results to be processed.
+
+                - If `true`, result will be returned only when all changes are applied
+                - If `false`, result will be returned immediately after the confirmation of receiving.
+            ordering (Optional[WriteOrdering]): Define strategy for ordering of the points. Possible values:
+
+                - `weak` (default) - write operations may be reordered, works faster
+                - `medium` - write operations go through dynamically selected leader, may be inconsistent for a short period of time in case of leader change
+                - `strong` - Write operations go through the permanent leader, consistent, but may be unavailable if leader is down
+
+            timeout:
+                Wait for operation commit timeout in seconds.
+                If timeout is reached, server will return `WAIT_TIMEOUT` status, meaning that operation was accepted but not yet applied
+
+        Returns:
+            Operation Result
+        """
+        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
+
+        return self._client.delete_vector_name(
+            collection_name=collection_name,
+            vector_name=vector_name,
+            wait=wait,
+            ordering=ordering,
             timeout=timeout,
             **kwargs,
         )
@@ -2240,6 +2343,7 @@ class QdrantClient(QdrantFastembedMixin):
             target_state=target_state,
             **kwargs,
         )
+
 
     def list_snapshots(
         self, collection_name: str, **kwargs: Any

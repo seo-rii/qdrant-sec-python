@@ -65,7 +65,7 @@ class _CollectionsApi:
 
         headers = {}
         return self.api_client.request(
-            type_=m.InlineResponse2008,
+            type_=m.InlineResponse2009,
             method="GET",
             url="/collections/{collection_name}/exists",
             headers=headers if headers else None,
@@ -103,6 +103,45 @@ class _CollectionsApi:
             content=body,
         )
 
+    def _build_for_create_vector_name(
+        self,
+        collection_name: str,
+        vector_name: str,
+        wait: bool = None,
+        ordering: WriteOrdering = None,
+        timeout: int = None,
+        vector_name_config: m.VectorNameConfig = None,
+    ):
+        """
+        Create a new named vector on an existing collection
+        """
+        path_params = {
+            "collection_name": str(collection_name),
+            "vector_name": str(vector_name),
+        }
+
+        query_params = {}
+        if wait is not None:
+            query_params["wait"] = str(wait).lower()
+        if ordering is not None:
+            query_params["ordering"] = str(ordering)
+        if timeout is not None:
+            query_params["timeout"] = str(timeout)
+
+        headers = {}
+        body = jsonable_encoder(vector_name_config)
+        if "Content-Type" not in headers:
+            headers["Content-Type"] = "application/json"
+        return self.api_client.request(
+            type_=m.InlineResponse2008,
+            method="PUT",
+            url="/collections/{collection_name}/vectors/{vector_name}",
+            headers=headers if headers else None,
+            path_params=path_params,
+            params=query_params,
+            content=body,
+        )
+
     def _build_for_delete_collection(
         self,
         collection_name: str,
@@ -129,6 +168,40 @@ class _CollectionsApi:
             params=query_params,
         )
 
+    def _build_for_delete_vector_name(
+        self,
+        collection_name: str,
+        vector_name: str,
+        wait: bool = None,
+        ordering: WriteOrdering = None,
+        timeout: int = None,
+    ):
+        """
+        Delete a named vector from a collection
+        """
+        path_params = {
+            "collection_name": str(collection_name),
+            "vector_name": str(vector_name),
+        }
+
+        query_params = {}
+        if wait is not None:
+            query_params["wait"] = str(wait).lower()
+        if ordering is not None:
+            query_params["ordering"] = str(ordering)
+        if timeout is not None:
+            query_params["timeout"] = str(timeout)
+
+        headers = {}
+        return self.api_client.request(
+            type_=m.InlineResponse2008,
+            method="DELETE",
+            url="/collections/{collection_name}/vectors/{vector_name}",
+            headers=headers if headers else None,
+            path_params=path_params,
+            params=query_params,
+        )
+
     def _build_for_get_collection(
         self,
         collection_name: str,
@@ -142,7 +215,7 @@ class _CollectionsApi:
 
         headers = {}
         return self.api_client.request(
-            type_=m.InlineResponse2006,
+            type_=m.InlineResponse2007,
             method="GET",
             url="/collections/{collection_name}",
             headers=headers if headers else None,
@@ -177,7 +250,7 @@ class _CollectionsApi:
         """
         headers = {}
         return self.api_client.request(
-            type_=m.InlineResponse2005,
+            type_=m.InlineResponse2006,
             method="GET",
             url="/collections",
             headers=headers if headers else None,
@@ -204,7 +277,7 @@ class _CollectionsApi:
 
         headers = {}
         return self.api_client.request(
-            type_=m.InlineResponse20010,
+            type_=m.InlineResponse20011,
             method="GET",
             url="/collections/{collection_name}/optimizations",
             headers=headers if headers else None,
@@ -310,7 +383,7 @@ class AsyncCollectionsApi(_CollectionsApi):
     async def collection_exists(
         self,
         collection_name: str,
-    ) -> m.InlineResponse2008:
+    ) -> m.InlineResponse2009:
         """
         Returns \"true\" if the given collection name exists, and \"false\" otherwise
         """
@@ -333,6 +406,27 @@ class AsyncCollectionsApi(_CollectionsApi):
             create_collection=create_collection,
         )
 
+    async def create_vector_name(
+        self,
+        collection_name: str,
+        vector_name: str,
+        wait: bool = None,
+        ordering: WriteOrdering = None,
+        timeout: int = None,
+        vector_name_config: m.VectorNameConfig = None,
+    ) -> m.InlineResponse2008:
+        """
+        Create a new named vector on an existing collection
+        """
+        return await self._build_for_create_vector_name(
+            collection_name=collection_name,
+            vector_name=vector_name,
+            wait=wait,
+            ordering=ordering,
+            timeout=timeout,
+            vector_name_config=vector_name_config,
+        )
+
     async def delete_collection(
         self,
         collection_name: str,
@@ -346,10 +440,29 @@ class AsyncCollectionsApi(_CollectionsApi):
             timeout=timeout,
         )
 
+    async def delete_vector_name(
+        self,
+        collection_name: str,
+        vector_name: str,
+        wait: bool = None,
+        ordering: WriteOrdering = None,
+        timeout: int = None,
+    ) -> m.InlineResponse2008:
+        """
+        Delete a named vector from a collection
+        """
+        return await self._build_for_delete_vector_name(
+            collection_name=collection_name,
+            vector_name=vector_name,
+            wait=wait,
+            ordering=ordering,
+            timeout=timeout,
+        )
+
     async def get_collection(
         self,
         collection_name: str,
-    ) -> m.InlineResponse2006:
+    ) -> m.InlineResponse2007:
         """
         Get detailed information about specified existing collection
         """
@@ -370,7 +483,7 @@ class AsyncCollectionsApi(_CollectionsApi):
 
     async def get_collections(
         self,
-    ) -> m.InlineResponse2005:
+    ) -> m.InlineResponse2006:
         """
         Get list name of all existing collections
         """
@@ -381,7 +494,7 @@ class AsyncCollectionsApi(_CollectionsApi):
         collection_name: str,
         _with: str = None,
         completed_limit: int = None,
-    ) -> m.InlineResponse20010:
+    ) -> m.InlineResponse20011:
         """
         Get progress of ongoing and completed optimizations for a collection
         """
@@ -441,7 +554,7 @@ class SyncCollectionsApi(_CollectionsApi):
     def collection_exists(
         self,
         collection_name: str,
-    ) -> m.InlineResponse2008:
+    ) -> m.InlineResponse2009:
         """
         Returns \"true\" if the given collection name exists, and \"false\" otherwise
         """
@@ -464,6 +577,27 @@ class SyncCollectionsApi(_CollectionsApi):
             create_collection=create_collection,
         )
 
+    def create_vector_name(
+        self,
+        collection_name: str,
+        vector_name: str,
+        wait: bool = None,
+        ordering: WriteOrdering = None,
+        timeout: int = None,
+        vector_name_config: m.VectorNameConfig = None,
+    ) -> m.InlineResponse2008:
+        """
+        Create a new named vector on an existing collection
+        """
+        return self._build_for_create_vector_name(
+            collection_name=collection_name,
+            vector_name=vector_name,
+            wait=wait,
+            ordering=ordering,
+            timeout=timeout,
+            vector_name_config=vector_name_config,
+        )
+
     def delete_collection(
         self,
         collection_name: str,
@@ -477,10 +611,29 @@ class SyncCollectionsApi(_CollectionsApi):
             timeout=timeout,
         )
 
+    def delete_vector_name(
+        self,
+        collection_name: str,
+        vector_name: str,
+        wait: bool = None,
+        ordering: WriteOrdering = None,
+        timeout: int = None,
+    ) -> m.InlineResponse2008:
+        """
+        Delete a named vector from a collection
+        """
+        return self._build_for_delete_vector_name(
+            collection_name=collection_name,
+            vector_name=vector_name,
+            wait=wait,
+            ordering=ordering,
+            timeout=timeout,
+        )
+
     def get_collection(
         self,
         collection_name: str,
-    ) -> m.InlineResponse2006:
+    ) -> m.InlineResponse2007:
         """
         Get detailed information about specified existing collection
         """
@@ -501,7 +654,7 @@ class SyncCollectionsApi(_CollectionsApi):
 
     def get_collections(
         self,
-    ) -> m.InlineResponse2005:
+    ) -> m.InlineResponse2006:
         """
         Get list name of all existing collections
         """
@@ -512,7 +665,7 @@ class SyncCollectionsApi(_CollectionsApi):
         collection_name: str,
         _with: str = None,
         completed_limit: int = None,
-    ) -> m.InlineResponse20010:
+    ) -> m.InlineResponse20011:
         """
         Get progress of ongoing and completed optimizations for a collection
         """

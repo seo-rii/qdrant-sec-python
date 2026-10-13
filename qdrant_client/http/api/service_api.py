@@ -56,7 +56,7 @@ class _ServiceApi:
         self,
     ):
         """
-        An endpoint for health checking used in Kubernetes.
+        Liveness-style health check. Returns 200 as soon as the HTTP API is serving requests. It does not inspect collections, shards or consensus state, and is identical to `/livez`. Use it only to detect whether the process is up and responsive.
         """
         headers = {}
         return self.api_client.request(
@@ -70,7 +70,7 @@ class _ServiceApi:
         self,
     ):
         """
-        An endpoint for health checking used in Kubernetes.
+        Kubernetes liveness probe. Returns 200 as soon as the HTTP API is serving requests. It does not inspect collections, shards or consensus state, and is identical to `/healthz`. A failure indicates the process is unresponsive and should be restarted.
         """
         headers = {}
         return self.api_client.request(
@@ -83,6 +83,7 @@ class _ServiceApi:
     def _build_for_metrics(
         self,
         anonymize: bool = None,
+        per_collection: bool = None,
         timeout: int = None,
     ):
         """
@@ -91,6 +92,8 @@ class _ServiceApi:
         query_params = {}
         if anonymize is not None:
             query_params["anonymize"] = str(anonymize).lower()
+        if per_collection is not None:
+            query_params["per_collection"] = str(per_collection).lower()
         if timeout is not None:
             query_params["timeout"] = str(timeout)
 
@@ -164,7 +167,7 @@ class _ServiceApi:
         self,
     ):
         """
-        An endpoint for health checking used in Kubernetes.
+        Kubernetes readiness probe. Checks the instance and waits out pending data operations to see when it can start accepting traffic. In a distributed deployment it returns 200 only once the node has caught up with the cluster consensus commit and its local shards are healthy; otherwise it returns 503. In a single-node deployment it always returns 200 once the API is up. Use it to decide when to route traffic to the instance.
         """
         headers = {}
         return self.api_client.request(
@@ -192,6 +195,7 @@ class _ServiceApi:
         self,
         anonymize: bool = None,
         details_level: int = None,
+        per_collection: bool = None,
         timeout: int = None,
     ):
         """
@@ -202,6 +206,8 @@ class _ServiceApi:
             query_params["anonymize"] = str(anonymize).lower()
         if details_level is not None:
             query_params["details_level"] = str(details_level)
+        if per_collection is not None:
+            query_params["per_collection"] = str(per_collection).lower()
         if timeout is not None:
             query_params["timeout"] = str(timeout)
 
@@ -220,7 +226,7 @@ class AsyncServiceApi(_ServiceApi):
         self,
     ) -> str:
         """
-        An endpoint for health checking used in Kubernetes.
+        Liveness-style health check. Returns 200 as soon as the HTTP API is serving requests. It does not inspect collections, shards or consensus state, and is identical to `/livez`. Use it only to detect whether the process is up and responsive.
         """
         return await self._build_for_healthz()
 
@@ -228,13 +234,14 @@ class AsyncServiceApi(_ServiceApi):
         self,
     ) -> str:
         """
-        An endpoint for health checking used in Kubernetes.
+        Kubernetes liveness probe. Returns 200 as soon as the HTTP API is serving requests. It does not inspect collections, shards or consensus state, and is identical to `/healthz`. A failure indicates the process is unresponsive and should be restarted.
         """
         return await self._build_for_livez()
 
     async def metrics(
         self,
         anonymize: bool = None,
+        per_collection: bool = None,
         timeout: int = None,
     ) -> str:
         """
@@ -242,6 +249,7 @@ class AsyncServiceApi(_ServiceApi):
         """
         return await self._build_for_metrics(
             anonymize=anonymize,
+            per_collection=per_collection,
             timeout=timeout,
         )
 
@@ -282,7 +290,7 @@ class AsyncServiceApi(_ServiceApi):
         self,
     ) -> str:
         """
-        An endpoint for health checking used in Kubernetes.
+        Kubernetes readiness probe. Checks the instance and waits out pending data operations to see when it can start accepting traffic. In a distributed deployment it returns 200 only once the node has caught up with the cluster consensus commit and its local shards are healthy; otherwise it returns 503. In a single-node deployment it always returns 200 once the API is up. Use it to decide when to route traffic to the instance.
         """
         return await self._build_for_readyz()
 
@@ -298,6 +306,7 @@ class AsyncServiceApi(_ServiceApi):
         self,
         anonymize: bool = None,
         details_level: int = None,
+        per_collection: bool = None,
         timeout: int = None,
     ) -> m.InlineResponse2002:
         """
@@ -306,6 +315,7 @@ class AsyncServiceApi(_ServiceApi):
         return await self._build_for_telemetry(
             anonymize=anonymize,
             details_level=details_level,
+            per_collection=per_collection,
             timeout=timeout,
         )
 
@@ -315,7 +325,7 @@ class SyncServiceApi(_ServiceApi):
         self,
     ) -> str:
         """
-        An endpoint for health checking used in Kubernetes.
+        Liveness-style health check. Returns 200 as soon as the HTTP API is serving requests. It does not inspect collections, shards or consensus state, and is identical to `/livez`. Use it only to detect whether the process is up and responsive.
         """
         return self._build_for_healthz()
 
@@ -323,13 +333,14 @@ class SyncServiceApi(_ServiceApi):
         self,
     ) -> str:
         """
-        An endpoint for health checking used in Kubernetes.
+        Kubernetes liveness probe. Returns 200 as soon as the HTTP API is serving requests. It does not inspect collections, shards or consensus state, and is identical to `/healthz`. A failure indicates the process is unresponsive and should be restarted.
         """
         return self._build_for_livez()
 
     def metrics(
         self,
         anonymize: bool = None,
+        per_collection: bool = None,
         timeout: int = None,
     ) -> str:
         """
@@ -337,6 +348,7 @@ class SyncServiceApi(_ServiceApi):
         """
         return self._build_for_metrics(
             anonymize=anonymize,
+            per_collection=per_collection,
             timeout=timeout,
         )
 
@@ -377,7 +389,7 @@ class SyncServiceApi(_ServiceApi):
         self,
     ) -> str:
         """
-        An endpoint for health checking used in Kubernetes.
+        Kubernetes readiness probe. Checks the instance and waits out pending data operations to see when it can start accepting traffic. In a distributed deployment it returns 200 only once the node has caught up with the cluster consensus commit and its local shards are healthy; otherwise it returns 503. In a single-node deployment it always returns 200 once the API is up. Use it to decide when to route traffic to the instance.
         """
         return self._build_for_readyz()
 
@@ -393,6 +405,7 @@ class SyncServiceApi(_ServiceApi):
         self,
         anonymize: bool = None,
         details_level: int = None,
+        per_collection: bool = None,
         timeout: int = None,
     ) -> m.InlineResponse2002:
         """
@@ -401,5 +414,6 @@ class SyncServiceApi(_ServiceApi):
         return self._build_for_telemetry(
             anonymize=anonymize,
             details_level=details_level,
+            per_collection=per_collection,
             timeout=timeout,
         )
