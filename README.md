@@ -26,6 +26,10 @@
 Client library and SDK for [qdrant-sec](https://github.com/seo-rii/qdrant-sec), the encrypted Qdrant fork.
 It is a drop-in fork of `qdrant-client`; the Python import path remains `qdrant_client`.
 
+This revision includes upstream `qdrant-client` **1.19.1** (`cf747f4b`) and
+qdrant-sec public protocols through **`615d88480`**. Install this distribution
+instead of `qdrant-client`, since both provide the same Python package.
+
 Library contains type definitions for all Qdrant API and allows to make both Sync and Async requests.
 
 Client allows calls for all [Qdrant API methods](https://api.qdrant.tech/) directly.
@@ -46,6 +50,8 @@ pip install qdrant-sec-python
 - REST and gRPC support
 - qdrant-sec collection encryption config, crypto manifests, migrations, audited encrypted payload export, runtime resource-key administration, and CKKS encrypted query envelopes
 - Optional zero-trust CKKS helpers for OpenFHE encrypted client queries
+- Typed private HNSW/result ORAM APIs, V2 mutation enrollment and append, external recovery, and audit logs
+- Client payload signatures, exact-match blind indexes, and local resource-key wrapping
 - Minimal dependencies
 - Extensive Test Coverage
 
@@ -78,7 +84,7 @@ config = CkksEncryptedQueryConfig(
     rk_id="tenant-a/vector-v1",
     rk_epoch=1,
     context_digest=material.context_digest_b64url,
-    slots=8192,
+    slots=3,  # Logical vector dimension, not the OpenFHE packing capacity.
     signature_key_id="tenant-a/query-signing-v1",
 )
 encryptor = OpenFheCkksQueryEncryptor(crypto_context=crypto_context, public_key=public_key)
@@ -91,6 +97,71 @@ query_vector = build_ckks_encrypted_query_vector(
 ```
 
 `signer` can be any object with `sign(message: bytes) -> bytes` or a callable returning a 64-byte Ed25519 signature. If your OpenFHE build exposes a different ciphertext serialization hook, pass `serializer=...` to `OpenFheCkksQueryEncryptor`.
+
+Pass `query_vector` directly to `client.query_points(collection_name, query=query_vector,
+using="embedding")`. An unnamed vector uses `vector_name=""` in the signed config.
+The context/public-key bytes and `CkksParameters` must match the server exactly.
+
+## Private ORAM, recovery, and audit APIs
+
+Both clients expose the typed REST APIs through `client.http.private_api`:
+
+```python
+from qdrant_client import QdrantClient, models
+
+client = QdrantClient(url="http://localhost:6333", api_key="...")
+signed_manifest = client.http.private_api.get_private_hnsw_manifest("docs", "embedding").result
+session = client.http.private_api.open_private_hnsw_session(
+    "docs", "embedding",
+    models.OpenPrivateHnswSessionRequest(
+        client_id="reader-1",
+        desired_epoch=signed_manifest.manifest.index_epoch,
+        fixed_budget=True,
+        result_privacy=models.ResultPrivacyMode.IDS_VISIBLE,
+    ),
+).result
+# Read and verify paths, then commit signed bucket updates using your ORAM client state.
+client.http.private_api.close_private_hnsw_session("docs", "embedding", session.session_id)
+client.close()
+```
+
+`AsyncQdrantClient` provides the same methods with `await`. These transport APIs
+cover private HNSW and result ORAM manifests, buckets, sessions, reads, and commits;
+V2 mutation enrollment, read/append/status; external recovery uploads and commit;
+and `get_audit_logs`. V2 unsigned 64-bit fields are encoded as canonical decimal
+strings as required by the server. The models and HTTP mocks are checked against
+published server fixtures.
+
+The v1 gRPC services are available through `client.grpc_private_hnsw_oram` and
+`client.grpc_private_result_oram`, using request classes in `qdrant_client.grpc`.
+V2 mutation and external recovery use REST. ORAM encryption, proof verification,
+signed writebacks, and durable client state remain the caller's responsibility;
+these methods do not implement a client-side ORAM search engine.
+
+Encrypted collection creation uses REST even when `prefer_grpc=True`: qdrant-sec's
+legacy `encryption_json` field and upstream 1.19's `payload` field share protobuf
+tag 19. Ordinary upstream operations retain their configured transport. Local
+mode rejects encryption settings because it has no encryption implementation.
+
+## Client payload and resource-key helpers
+
+```bash
+pip install 'qdrant-sec-python[crypto]'
+```
+
+`qdrant_client.crypto` exposes `ClientPayloadConfig`,
+`build_client_payload_envelope`, `verify_client_payload_envelope`, and
+`client_payload_blind_index_token`. The envelope builder signs caller-encrypted
+AES-GCM ciphertext; the caller supplies the encryption/AAD convention and fresh
+nonce. Signature verification also checks the expected collection, point, field,
+resource-key epoch, and signing-key identity.
+
+`ResourceKeyWrapConfig`, `wrap_resource_key`, `unwrap_resource_key`, and
+`rewrap_resource_key` implement the server's AES-256-GCM resource-key material
+format locally. The optional `crypto` extra supplies `cryptography` for Ed25519
+and AES-GCM; OpenFHE is installed separately. Canonical messages and cryptographic
+results are tested against the server's published payload, blind-index, CKKS,
+and resource-key rotation vectors.
 
 ## Local mode
 
