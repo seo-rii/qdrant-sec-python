@@ -106,10 +106,10 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
     ):
         self._init_options = {
             key: value
-            for (key, value) in locals().items()
+            for key, value in locals().items()
             if key not in ("self", "__class__", "kwargs")
         }
-        self._init_options.update({k: v for (k, v) in kwargs.items()})
+        self._init_options.update({k: v for k, v in kwargs.items()})
         if sum([param is not None for param in (location, url, host, path)]) > 1:
             raise ValueError(
                 "Only one of <location>, <url>, <host> or <path> should be specified."
@@ -184,6 +184,20 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
         """
         if isinstance(self._client, AsyncQdrantRemote):
             return self._client.grpc_points
+        raise NotImplementedError(f"gRPC client is not supported for {type(self._client)}")
+
+    @property
+    def grpc_private_hnsw_oram(self) -> grpc.PrivateHnswOramStub:
+        """Raw qdrant-sec private HNSW ORAM service using this client's gRPC settings."""
+        if isinstance(self._client, AsyncQdrantRemote):
+            return self._client.grpc_private_hnsw_oram
+        raise NotImplementedError(f"gRPC client is not supported for {type(self._client)}")
+
+    @property
+    def grpc_private_result_oram(self) -> grpc.PrivateResultOramStub:
+        """Raw qdrant-sec private result ORAM service using this client's gRPC settings."""
+        if isinstance(self._client, AsyncQdrantRemote):
+            return self._client.grpc_private_result_oram
         raise NotImplementedError(f"gRPC client is not supported for {type(self._client)}")
 
     @property
@@ -1648,7 +1662,10 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
         timeout: int | None = None,
         strict_mode_config: types.StrictModeConfig | None = None,
         metadata: types.Payload | None = None,
-        encryption_config: types.CollectionEncryptionConfig | Mapping[str, Any] | str | None = None,
+        encryption_config: types.CollectionEncryptionConfig
+        | Mapping[str, Any]
+        | str
+        | None = None,
         payload: types.PayloadStorageParams | None = None,
         **kwargs: Any,
     ) -> bool:
@@ -2067,13 +2084,10 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
         timeout: int | None = None,
         **kwargs: Any,
     ) -> bool:
-        """Apply a qdrant-sec collection crypto migration plan."""
+        """Apply qdrant-sec collection crypto migration plan."""
         assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
         return await self._client.apply_crypto_migration_plan(
-            collection_name=collection_name,
-            plan=plan,
-            timeout=timeout,
-            **kwargs,
+            collection_name=collection_name, plan=plan, timeout=timeout, **kwargs
         )
 
     async def create_vector_name(
@@ -2129,7 +2143,7 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
         timeout: int | None = None,
         **kwargs: Any,
     ) -> types.RunPayloadCryptoMigrationResponse:
-        """Run qdrant-sec payload crypto migration for a collection."""
+        """Run qdrant-sec payload rewrite for collection crypto migration."""
         assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
         return await self._client.run_payloads_for_crypto_migration(
             collection_name=collection_name,
@@ -2194,7 +2208,7 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
         shard_key_selector: types.ShardKeySelector | None = None,
         **kwargs: Any,
     ) -> tuple[list[types.Record], types.PointId | None]:
-        """Export points through qdrant-sec audited payload export."""
+        """Export payloads with an explicit qdrant-sec encrypted payload read policy."""
         assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
         return await self._client.export_payload_points(
             collection_name=collection_name,
@@ -2218,7 +2232,7 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
         dry_run: bool = False,
         **kwargs: Any,
     ) -> types.RuntimeResourceKeyGenerateResponse:
-        """Generate a qdrant-sec runtime resource key."""
+        """Generate qdrant-sec runtime resource-key material patch."""
         assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
         return await self._client.generate_runtime_resource_key(
             material=material,
@@ -2230,35 +2244,22 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
         )
 
     async def rewrap_runtime_resource_keys(
-        self,
-        old_wrapped_by: str,
-        new_wrapped_by: str,
-        dry_run: bool = False,
-        **kwargs: Any,
+        self, old_wrapped_by: str, new_wrapped_by: str, dry_run: bool = False, **kwargs: Any
     ) -> types.RuntimeResourceKeyRewrapResponse:
-        """Rewrap qdrant-sec runtime resource keys."""
+        """Rewrap qdrant-sec runtime resource-key material patches."""
         assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
         return await self._client.rewrap_runtime_resource_keys(
-            old_wrapped_by=old_wrapped_by,
-            new_wrapped_by=new_wrapped_by,
-            dry_run=dry_run,
-            **kwargs,
+            old_wrapped_by=old_wrapped_by, new_wrapped_by=new_wrapped_by, dry_run=dry_run, **kwargs
         )
 
     async def retire_runtime_resource_keys(
-        self,
-        materials: list[str],
-        target_state: str = "disabled",
-        **kwargs: Any,
+        self, materials: list[str], target_state: str = "disabled", **kwargs: Any
     ) -> types.RuntimeResourceKeyRetireResponse:
-        """Retire qdrant-sec runtime resource keys."""
+        """Retire qdrant-sec runtime resource-key material patches."""
         assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
         return await self._client.retire_runtime_resource_keys(
-            materials=materials,
-            target_state=target_state,
-            **kwargs,
+            materials=materials, target_state=target_state, **kwargs
         )
-
 
     async def list_snapshots(
         self, collection_name: str, **kwargs: Any

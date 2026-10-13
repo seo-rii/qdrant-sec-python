@@ -202,6 +202,20 @@ class QdrantClient(QdrantFastembedMixin):
         raise NotImplementedError(f"gRPC client is not supported for {type(self._client)}")
 
     @property
+    def grpc_private_hnsw_oram(self) -> grpc.PrivateHnswOramStub:
+        """Raw qdrant-sec private HNSW ORAM service using this client's gRPC settings."""
+        if isinstance(self._client, QdrantRemote):
+            return self._client.grpc_private_hnsw_oram
+        raise NotImplementedError(f"gRPC client is not supported for {type(self._client)}")
+
+    @property
+    def grpc_private_result_oram(self) -> grpc.PrivateResultOramStub:
+        """Raw qdrant-sec private result ORAM service using this client's gRPC settings."""
+        if isinstance(self._client, QdrantRemote):
+            return self._client.grpc_private_result_oram
+        raise NotImplementedError(f"gRPC client is not supported for {type(self._client)}")
+
+    @property
     def http(self) -> SyncApis[ApiClient]:
         """REST Client
 

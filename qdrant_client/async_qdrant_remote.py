@@ -88,7 +88,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
             if url.startswith("localhost"):
                 url = f"//{url}"
             parsed_url: Url = parse_url(url)
-            (self._host, self._port) = (parsed_url.host, parsed_url.port)
+            self._host, self._port = (parsed_url.host, parsed_url.port)
             if parsed_url.scheme:
                 self._https = parsed_url.scheme == "https"
                 self._scheme = parsed_url.scheme
@@ -119,7 +119,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
             )
         http2 = kwargs.pop("http2", False)
         self._grpc_headers = []
-        self._rest_headers = {k: v for (k, v) in kwargs.pop("metadata", {}).items()}
+        self._rest_headers = {k: v for k, v in kwargs.pop("metadata", {}).items()}
         if headers:
             for key, value in headers.items():
                 self._rest_headers[key] = value
@@ -132,7 +132,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
                     stacklevel=4,
                 )
             if (
-                any([header_name == "api-key" for (header_name, _) in self._grpc_headers])
+                any([header_name == "api-key" for header_name, _ in self._grpc_headers])
                 or "api-key" in self._rest_headers
             ):
                 show_warning_once(
@@ -201,6 +201,8 @@ class AsyncQdrantRemote(AsyncQdrantBase):
         self._grpc_collections_client_pool: list[grpc.CollectionsStub] | None = None
         self._grpc_snapshots_client_pool: list[grpc.SnapshotsStub] | None = None
         self._grpc_root_client_pool: list[grpc.QdrantStub] | None = None
+        self._grpc_private_hnsw_oram_client_pool: list[grpc.PrivateHnswOramStub] | None = None
+        self._grpc_private_result_oram_client_pool: list[grpc.PrivateResultOramStub] | None = None
         self._grpc_client_next_index: int = 0
         self._closed: bool = False
         if check_compatibility:
@@ -274,7 +276,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
     @staticmethod
     def _parse_url(url: str) -> tuple[str | None, str, int | None, str | None]:
         parse_result: Url = parse_url(url)
-        (scheme, host, port, prefix) = (
+        scheme, host, port, prefix = (
             parse_result.scheme,
             parse_result.host,
             parse_result.port,
@@ -373,6 +375,26 @@ class AsyncQdrantRemote(AsyncQdrantBase):
             self._init_grpc_points_client()
         assert self._grpc_points_client_pool is not None
         return self._grpc_points_client_pool[self._next_grpc_client()]
+
+    @property
+    def grpc_private_hnsw_oram(self) -> grpc.PrivateHnswOramStub:
+        """Raw qdrant-sec private HNSW ORAM service on the authenticated gRPC channels."""
+        if self._grpc_private_hnsw_oram_client_pool is None:
+            self._init_grpc_channel()
+            self._grpc_private_hnsw_oram_client_pool = [
+                grpc.PrivateHnswOramStub(channel) for channel in self._grpc_channel_pool
+            ]
+        return self._grpc_private_hnsw_oram_client_pool[self._next_grpc_client()]
+
+    @property
+    def grpc_private_result_oram(self) -> grpc.PrivateResultOramStub:
+        """Raw qdrant-sec private result ORAM service on the authenticated gRPC channels."""
+        if self._grpc_private_result_oram_client_pool is None:
+            self._init_grpc_channel()
+            self._grpc_private_result_oram_client_pool = [
+                grpc.PrivateResultOramStub(channel) for channel in self._grpc_channel_pool
+            ]
+        return self._grpc_private_result_oram_client_pool[self._next_grpc_client()]
 
     @property
     def grpc_snapshots(self) -> grpc.SnapshotsStub:
@@ -1130,7 +1152,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
         **kwargs: Any,
     ) -> types.UpdateResult:
         if self._prefer_grpc:
-            (points_selector, opt_shard_key_selector) = self._try_argument_to_grpc_selector(points)
+            points_selector, opt_shard_key_selector = self._try_argument_to_grpc_selector(points)
             shard_key_selector = (
                 shard_key_selector if shard_key_selector is not None else opt_shard_key_selector
             )
@@ -1155,7 +1177,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
             assert grpc_result is not None, "Delete vectors returned None result"
             return GrpcToRest.convert_update_result(grpc_result)
         else:
-            (_points, _filter, _shard_key) = self._try_argument_to_rest_points_and_filter(points)
+            _points, _filter, _shard_key = self._try_argument_to_rest_points_and_filter(points)
             return (
                 await self.openapi_client.points_api.delete_vectors(
                     collection_name=collection_name,
@@ -1363,7 +1385,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
         **kwargs: Any,
     ) -> types.UpdateResult:
         if self._prefer_grpc:
-            (points_selector, opt_shard_key_selector) = self._try_argument_to_grpc_selector(
+            points_selector, opt_shard_key_selector = self._try_argument_to_grpc_selector(
                 points_selector
             )
             shard_key_selector = (
@@ -1417,7 +1439,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
         **kwargs: Any,
     ) -> types.UpdateResult:
         if self._prefer_grpc:
-            (points_selector, opt_shard_key_selector) = self._try_argument_to_grpc_selector(points)
+            points_selector, opt_shard_key_selector = self._try_argument_to_grpc_selector(points)
             shard_key_selector = (
                 shard_key_selector if shard_key_selector is not None else opt_shard_key_selector
             )
@@ -1443,7 +1465,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
                 ).result
             )
         else:
-            (_points, _filter, _shard_key) = self._try_argument_to_rest_points_and_filter(points)
+            _points, _filter, _shard_key = self._try_argument_to_rest_points_and_filter(points)
             result: types.UpdateResult | None = (
                 await self.openapi_client.points_api.set_payload(
                     collection_name=collection_name,
@@ -1476,7 +1498,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
         **kwargs: Any,
     ) -> types.UpdateResult:
         if self._prefer_grpc:
-            (points_selector, opt_shard_key_selector) = self._try_argument_to_grpc_selector(points)
+            points_selector, opt_shard_key_selector = self._try_argument_to_grpc_selector(points)
             shard_key_selector = (
                 shard_key_selector if shard_key_selector is not None else opt_shard_key_selector
             )
@@ -1501,7 +1523,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
                 ).result
             )
         else:
-            (_points, _filter, _shard_key) = self._try_argument_to_rest_points_and_filter(points)
+            _points, _filter, _shard_key = self._try_argument_to_rest_points_and_filter(points)
             result: types.UpdateResult | None = (
                 await self.openapi_client.points_api.overwrite_payload(
                     collection_name=collection_name,
@@ -1533,7 +1555,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
         **kwargs: Any,
     ) -> types.UpdateResult:
         if self._prefer_grpc:
-            (points_selector, opt_shard_key_selector) = self._try_argument_to_grpc_selector(points)
+            points_selector, opt_shard_key_selector = self._try_argument_to_grpc_selector(points)
             shard_key_selector = (
                 shard_key_selector if shard_key_selector is not None else opt_shard_key_selector
             )
@@ -1558,7 +1580,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
                 ).result
             )
         else:
-            (_points, _filter, _shard_key) = self._try_argument_to_rest_points_and_filter(points)
+            _points, _filter, _shard_key = self._try_argument_to_rest_points_and_filter(points)
             result: types.UpdateResult | None = (
                 await self.openapi_client.points_api.delete_payload(
                     collection_name=collection_name,
@@ -1589,7 +1611,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
         **kwargs: Any,
     ) -> types.UpdateResult:
         if self._prefer_grpc:
-            (points_selector, opt_shard_key_selector) = self._try_argument_to_grpc_selector(
+            points_selector, opt_shard_key_selector = self._try_argument_to_grpc_selector(
                 points_selector
             )
             shard_key_selector = (
@@ -1922,12 +1944,13 @@ class AsyncQdrantRemote(AsyncQdrantBase):
         sharding_method: types.ShardingMethod | None = None,
         strict_mode_config: types.StrictModeConfig | None = None,
         metadata: types.Payload | None = None,
-        encryption_config: types.CollectionEncryptionConfig | Mapping[str, Any] | str | None = None,
+        encryption_config: types.CollectionEncryptionConfig
+        | Mapping[str, Any]
+        | str
+        | None = None,
         payload: types.PayloadStorageParams | None = None,
         **kwargs: Any,
     ) -> bool:
-        # qdrant-sec and upstream assign different meanings to protobuf field 19.
-        # Send encryption configuration through the compatible REST contract.
         if self._prefer_grpc and encryption_config is None:
             if isinstance(vectors_config, (models.VectorParams, dict)):
                 vectors_config = RestToGrpc.convert_vectors_config(vectors_config)
@@ -2294,9 +2317,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
     ) -> bool:
         result: bool | None = (
             await self.http.collections_api.apply_crypto_migration_plan(
-                collection_name=collection_name,
-                timeout=timeout,
-                crypto_migration_plan=plan,
+                collection_name=collection_name, timeout=timeout, crypto_migration_plan=plan
             )
         ).result
         assert result is not None, "Apply crypto migration plan returned None"
@@ -2316,9 +2337,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
                 collection_name=collection_name,
                 timeout=timeout,
                 run_payload_crypto_migration=models.RunPayloadCryptoMigration(
-                    active_rk_id=active_rk_id,
-                    retired_rk_id=retired_rk_id,
-                    dry_run=dry_run,
+                    active_rk_id=active_rk_id, retired_rk_id=retired_rk_id, dry_run=dry_run
                 ),
             )
         ).result
@@ -2346,7 +2365,6 @@ class AsyncQdrantRemote(AsyncQdrantBase):
             scroll_filter = GrpcToRest.convert_filter(scroll_filter)
         if isinstance(order_by, grpc.OrderBy):
             order_by = GrpcToRest.convert_order_by(order_by)
-
         result: models.ScrollResult | None = (
             await self.http.points_api.export_payload_points(
                 collection_name=collection_name,
@@ -2365,7 +2383,7 @@ class AsyncQdrantRemote(AsyncQdrantBase):
             )
         ).result
         assert result is not None, "Payload export returned None result"
-        return result.points, result.next_page_offset
+        return (result.points, result.next_page_offset)
 
     async def generate_runtime_resource_key(
         self,
@@ -2391,18 +2409,12 @@ class AsyncQdrantRemote(AsyncQdrantBase):
         return result
 
     async def rewrap_runtime_resource_keys(
-        self,
-        old_wrapped_by: str,
-        new_wrapped_by: str,
-        dry_run: bool = False,
-        **kwargs: Any,
+        self, old_wrapped_by: str, new_wrapped_by: str, dry_run: bool = False, **kwargs: Any
     ) -> types.RuntimeResourceKeyRewrapResponse:
         result: types.RuntimeResourceKeyRewrapResponse | None = (
             await self.http.service_api.rewrap_runtime_resource_keys(
                 runtime_resource_key_rewrap_request=models.RuntimeResourceKeyRewrapRequest(
-                    old_wrapped_by=old_wrapped_by,
-                    new_wrapped_by=new_wrapped_by,
-                    dry_run=dry_run,
+                    old_wrapped_by=old_wrapped_by, new_wrapped_by=new_wrapped_by, dry_run=dry_run
                 )
             )
         ).result
@@ -2410,16 +2422,12 @@ class AsyncQdrantRemote(AsyncQdrantBase):
         return result
 
     async def retire_runtime_resource_keys(
-        self,
-        materials: list[str],
-        target_state: str = "disabled",
-        **kwargs: Any,
+        self, materials: list[str], target_state: str = "disabled", **kwargs: Any
     ) -> types.RuntimeResourceKeyRetireResponse:
         result: types.RuntimeResourceKeyRetireResponse | None = (
             await self.http.service_api.retire_runtime_resource_keys(
                 runtime_resource_key_retire_request=models.RuntimeResourceKeyRetireRequest(
-                    materials=materials,
-                    target_state=target_state,
+                    materials=materials, target_state=target_state
                 )
             )
         ).result

@@ -249,6 +249,8 @@ class QdrantRemote(QdrantBase):
         self._grpc_collections_client_pool: list[grpc.CollectionsStub] | None = None
         self._grpc_snapshots_client_pool: list[grpc.SnapshotsStub] | None = None
         self._grpc_root_client_pool: list[grpc.QdrantStub] | None = None
+        self._grpc_private_hnsw_oram_client_pool: list[grpc.PrivateHnswOramStub] | None = None
+        self._grpc_private_result_oram_client_pool: list[grpc.PrivateResultOramStub] | None = None
         self._grpc_client_next_index: int = 0  # The next index to use
 
         self._aio_grpc_points_client: grpc.PointsStub | None = None
@@ -440,6 +442,26 @@ class QdrantRemote(QdrantBase):
             self._init_grpc_points_client()
         assert self._grpc_points_client_pool is not None
         return self._grpc_points_client_pool[self._next_grpc_client()]
+
+    @property
+    def grpc_private_hnsw_oram(self) -> grpc.PrivateHnswOramStub:
+        """Raw qdrant-sec private HNSW ORAM service on the authenticated gRPC channels."""
+        if self._grpc_private_hnsw_oram_client_pool is None:
+            self._init_grpc_channel()
+            self._grpc_private_hnsw_oram_client_pool = [
+                grpc.PrivateHnswOramStub(channel) for channel in self._grpc_channel_pool
+            ]
+        return self._grpc_private_hnsw_oram_client_pool[self._next_grpc_client()]
+
+    @property
+    def grpc_private_result_oram(self) -> grpc.PrivateResultOramStub:
+        """Raw qdrant-sec private result ORAM service on the authenticated gRPC channels."""
+        if self._grpc_private_result_oram_client_pool is None:
+            self._init_grpc_channel()
+            self._grpc_private_result_oram_client_pool = [
+                grpc.PrivateResultOramStub(channel) for channel in self._grpc_channel_pool
+            ]
+        return self._grpc_private_result_oram_client_pool[self._next_grpc_client()]
 
     @property
     def grpc_snapshots(self) -> grpc.SnapshotsStub:
