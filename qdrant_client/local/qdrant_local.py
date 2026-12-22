@@ -135,11 +135,6 @@ class QdrantLocal(QdrantBase):
                         # from rest.CreateCollection
                         config_json.pop(key, None)
                     config = rest_models.CreateCollection(**config_json)
-                    if config.encryption is not None:
-                        raise NotImplementedError(
-                            "qdrant-sec collection encryption is not supported in local Qdrant. "
-                            "Use a qdrant-sec server for encrypted collections."
-                        )
                     collection_path = self._collection_path(collection_name)
                     collection = LocalCollection(
                         config,
@@ -796,14 +791,6 @@ class QdrantLocal(QdrantBase):
         collection = self._get_collection(collection_name)
         return collection.info()
 
-    def get_collection_crypto_manifest(
-        self, collection_name: str, **kwargs: Any
-    ) -> types.CollectionCryptoManifestResponse:
-        raise NotImplementedError(
-            "qdrant-sec crypto manifests are not supported in local Qdrant. "
-            "Please use server Qdrant if you need qdrant-sec crypto administration."
-        )
-
     def collection_exists(self, collection_name: str, **kwargs: Any) -> bool:
         try:
             self._get_collection(collection_name)
@@ -864,7 +851,6 @@ class QdrantLocal(QdrantBase):
         vectors_config: types.VectorParams | Mapping[str, types.VectorParams] | None = None,
         sparse_vectors_config: Mapping[str, types.SparseVectorParams] | None = None,
         metadata: types.Payload | None = None,
-        encryption_config: types.CollectionEncryptionConfig | Mapping[str, Any] | str | None = None,
         # accepted for signature parity with the remote client and ignored: memory placement
         # is meaningless in local mode
         payload: types.PayloadStorageParams | None = None,
@@ -873,11 +859,6 @@ class QdrantLocal(QdrantBase):
         if self.closed:
             raise RuntimeError("QdrantLocal instance is closed. Please create a new instance.")
 
-        if encryption_config is not None:
-            raise NotImplementedError(
-                "qdrant-sec collection encryption is not supported in local Qdrant. "
-                "Use a qdrant-sec server for encrypted collections."
-            )
         if collection_name in self.collections:
             raise ValueError(f"Collection {collection_name} already exists")
         collection_path = self._collection_path(collection_name)
@@ -1021,71 +1002,6 @@ class QdrantLocal(QdrantBase):
         )
         return self._default_update_result()
 
-    def apply_crypto_migration_plan(
-        self,
-        collection_name: str,
-        plan: types.CryptoMigrationPlan,
-        **kwargs: Any,
-    ) -> bool:
-        raise NotImplementedError(
-            "qdrant-sec crypto migration is not supported in local Qdrant. "
-            "Please use server Qdrant if you need qdrant-sec crypto administration."
-        )
-
-    def run_payloads_for_crypto_migration(
-        self,
-        collection_name: str,
-        active_rk_id: str,
-        **kwargs: Any,
-    ) -> types.RunPayloadCryptoMigrationResponse:
-        raise NotImplementedError(
-            "qdrant-sec payload crypto migration is not supported in local Qdrant. "
-            "Please use server Qdrant if you need qdrant-sec crypto administration."
-        )
-
-    def export_payload_points(
-        self,
-        collection_name: str,
-        encrypted_payload: types.EncryptedPayloadReadMode,
-        **kwargs: Any,
-    ) -> tuple[list[types.Record], types.PointId | None]:
-        raise NotImplementedError(
-            "qdrant-sec audited payload export is not supported in local Qdrant. "
-            "Please use server Qdrant if you need qdrant-sec crypto administration."
-        )
-
-    def generate_runtime_resource_key(
-        self,
-        material: str,
-        wrapped_by: str,
-        rk_epoch: int,
-        scope: str,
-        **kwargs: Any,
-    ) -> types.RuntimeResourceKeyGenerateResponse:
-        raise NotImplementedError(
-            "qdrant-sec runtime resource-key administration is not supported in local Qdrant."
-        )
-
-    def rewrap_runtime_resource_keys(
-        self,
-        old_wrapped_by: str,
-        new_wrapped_by: str,
-        **kwargs: Any,
-    ) -> types.RuntimeResourceKeyRewrapResponse:
-        raise NotImplementedError(
-            "qdrant-sec runtime resource-key administration is not supported in local Qdrant."
-        )
-
-    def retire_runtime_resource_keys(
-        self,
-        materials: list[str],
-        target_state: str = "disabled",
-        **kwargs: Any,
-    ) -> types.RuntimeResourceKeyRetireResponse:
-        raise NotImplementedError(
-            "qdrant-sec runtime resource-key administration is not supported in local Qdrant."
-        )
-
     def create_vector_name(
         self,
         collection_name: str,
@@ -1203,7 +1119,7 @@ class QdrantLocal(QdrantBase):
         )
 
     def info(self) -> types.VersionInfo:
-        version = importlib.metadata.version("qdrant-client")
+        version = importlib.metadata.version("qdrant-sec-python")
         return rest_models.VersionInfo(
             title="qdrant - vector search engine", version=version, commit=None
         )

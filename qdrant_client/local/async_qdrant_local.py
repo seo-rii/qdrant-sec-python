@@ -129,10 +129,6 @@ class AsyncQdrantLocal(AsyncQdrantBase):
                     for key in deprecated_config_fields:
                         config_json.pop(key, None)
                     config = rest_models.CreateCollection(**config_json)
-                    if config.encryption is not None:
-                        raise NotImplementedError(
-                            "qdrant-sec collection encryption is not supported in local Qdrant. Use a qdrant-sec server for encrypted collections."
-                        )
                     collection_path = self._collection_path(collection_name)
                     collection = LocalCollection(
                         config,
@@ -177,7 +173,7 @@ class AsyncQdrantLocal(AsyncQdrantBase):
                     {
                         "collections": {
                             collection_name: to_dict(collection.config)
-                            for collection_name, collection in self.collections.items()
+                            for (collection_name, collection) in self.collections.items()
                         },
                         "aliases": self.aliases,
                     }
@@ -367,7 +363,7 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         if prefetch.query is None:
             return prefetch
         prefetch = deepcopy(prefetch)
-        query, mentioned_ids = self._resolve_query_input(
+        (query, mentioned_ids) = self._resolve_query_input(
             collection_name, prefetch.query, prefetch.using, prefetch.lookup_from
         )
         prefetch.query = query
@@ -406,7 +402,7 @@ class AsyncQdrantLocal(AsyncQdrantBase):
                 stacklevel=5,
             )
         if query is not None:
-            query, mentioned_ids = self._resolve_query_input(
+            (query, mentioned_ids) = self._resolve_query_input(
                 collection_name, query, using, lookup_from
             )
             query_filter = ignore_mentioned_ids_filter(query_filter, list(mentioned_ids))
@@ -487,7 +483,7 @@ class AsyncQdrantLocal(AsyncQdrantBase):
                 stacklevel=5,
             )
         if query is not None:
-            query, mentioned_ids = self._resolve_query_input(
+            (query, mentioned_ids) = self._resolve_query_input(
                 collection_name, query, using, lookup_from
             )
             query_filter = ignore_mentioned_ids_filter(query_filter, list(mentioned_ids))
@@ -696,7 +692,7 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         return types.CollectionsAliasesResponse(
             aliases=[
                 rest_models.AliasDescription(alias_name=alias_name, collection_name=name)
-                for alias_name, name in self.aliases.items()
+                for (alias_name, name) in self.aliases.items()
                 if name == collection_name
             ]
         )
@@ -707,7 +703,7 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         return types.CollectionsAliasesResponse(
             aliases=[
                 rest_models.AliasDescription(alias_name=alias_name, collection_name=name)
-                for alias_name, name in self.aliases.items()
+                for (alias_name, name) in self.aliases.items()
             ]
         )
 
@@ -717,20 +713,13 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         return types.CollectionsResponse(
             collections=[
                 rest_models.CollectionDescription(name=name)
-                for name, _ in self.collections.items()
+                for (name, _) in self.collections.items()
             ]
         )
 
     async def get_collection(self, collection_name: str, **kwargs: Any) -> types.CollectionInfo:
         collection = self._get_collection(collection_name)
         return collection.info()
-
-    async def get_collection_crypto_manifest(
-        self, collection_name: str, **kwargs: Any
-    ) -> types.CollectionCryptoManifestResponse:
-        raise NotImplementedError(
-            "qdrant-sec crypto manifests are not supported in local Qdrant. Please use server Qdrant if you need qdrant-sec crypto administration."
-        )
 
     async def collection_exists(self, collection_name: str, **kwargs: Any) -> bool:
         try:
@@ -774,7 +763,7 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         del _collection
         self.aliases = {
             alias_name: name
-            for alias_name, name in self.aliases.items()
+            for (alias_name, name) in self.aliases.items()
             if name != collection_name
         }
         collection_path = self._collection_path(collection_name)
@@ -789,19 +778,11 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         vectors_config: types.VectorParams | Mapping[str, types.VectorParams] | None = None,
         sparse_vectors_config: Mapping[str, types.SparseVectorParams] | None = None,
         metadata: types.Payload | None = None,
-        encryption_config: types.CollectionEncryptionConfig
-        | Mapping[str, Any]
-        | str
-        | None = None,
         payload: types.PayloadStorageParams | None = None,
         **kwargs: Any,
     ) -> bool:
         if self.closed:
             raise RuntimeError("QdrantLocal instance is closed. Please create a new instance.")
-        if encryption_config is not None:
-            raise NotImplementedError(
-                "qdrant-sec collection encryption is not supported in local Qdrant. Use a qdrant-sec server for encrypted collections."
-            )
         if collection_name in self.collections:
             raise ValueError(f"Collection {collection_name} already exists")
         collection_path = self._collection_path(collection_name)
@@ -901,7 +882,7 @@ class AsyncQdrantLocal(AsyncQdrantBase):
                     vector=(vector.tolist() if isinstance(vector, np.ndarray) else vector) or {},
                     payload=payload or {},
                 )
-                for point_id, vector, payload in zip(
+                for (point_id, vector, payload) in zip(
                     ids or uuid_generator(), iter(vectors), payload or itertools.cycle([{}])
                 )
             ],
@@ -935,51 +916,6 @@ class AsyncQdrantLocal(AsyncQdrantBase):
             stacklevel=5,
         )
         return self._default_update_result()
-
-    async def apply_crypto_migration_plan(
-        self, collection_name: str, plan: types.CryptoMigrationPlan, **kwargs: Any
-    ) -> bool:
-        raise NotImplementedError(
-            "qdrant-sec crypto migration is not supported in local Qdrant. Please use server Qdrant if you need qdrant-sec crypto administration."
-        )
-
-    async def run_payloads_for_crypto_migration(
-        self, collection_name: str, active_rk_id: str, **kwargs: Any
-    ) -> types.RunPayloadCryptoMigrationResponse:
-        raise NotImplementedError(
-            "qdrant-sec payload crypto migration is not supported in local Qdrant. Please use server Qdrant if you need qdrant-sec crypto administration."
-        )
-
-    async def export_payload_points(
-        self,
-        collection_name: str,
-        encrypted_payload: types.EncryptedPayloadReadMode,
-        **kwargs: Any,
-    ) -> tuple[list[types.Record], types.PointId | None]:
-        raise NotImplementedError(
-            "qdrant-sec audited payload export is not supported in local Qdrant. Please use server Qdrant if you need qdrant-sec crypto administration."
-        )
-
-    async def generate_runtime_resource_key(
-        self, material: str, wrapped_by: str, rk_epoch: int, scope: str, **kwargs: Any
-    ) -> types.RuntimeResourceKeyGenerateResponse:
-        raise NotImplementedError(
-            "qdrant-sec runtime resource-key administration is not supported in local Qdrant."
-        )
-
-    async def rewrap_runtime_resource_keys(
-        self, old_wrapped_by: str, new_wrapped_by: str, **kwargs: Any
-    ) -> types.RuntimeResourceKeyRewrapResponse:
-        raise NotImplementedError(
-            "qdrant-sec runtime resource-key administration is not supported in local Qdrant."
-        )
-
-    async def retire_runtime_resource_keys(
-        self, materials: list[str], target_state: str = "disabled", **kwargs: Any
-    ) -> types.RuntimeResourceKeyRetireResponse:
-        raise NotImplementedError(
-            "qdrant-sec runtime resource-key administration is not supported in local Qdrant."
-        )
 
     async def create_vector_name(
         self,
@@ -1090,7 +1026,7 @@ class AsyncQdrantLocal(AsyncQdrantBase):
         )
 
     async def info(self) -> types.VersionInfo:
-        version = importlib.metadata.version("qdrant-client")
+        version = importlib.metadata.version("qdrant-sec-python")
         return rest_models.VersionInfo(
             title="qdrant - vector search engine", version=version, commit=None
         )

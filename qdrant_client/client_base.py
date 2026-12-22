@@ -44,7 +44,6 @@ class QdrantBase:
         | list[float]
         | list[list[float]]
         | types.SparseVector
-        | types.CkksEncryptedQueryVector
         | types.Query
         | types.NumpyArray
         | types.Document
@@ -73,7 +72,6 @@ class QdrantBase:
         | list[float]
         | list[list[float]]
         | types.SparseVector
-        | types.CkksEncryptedQueryVector
         | types.Query
         | types.NumpyArray
         | types.Document
@@ -236,11 +234,6 @@ class QdrantBase:
     def get_collection(self, collection_name: str, **kwargs: Any) -> types.CollectionInfo:
         raise NotImplementedError()
 
-    def get_collection_crypto_manifest(
-        self, collection_name: str, **kwargs: Any
-    ) -> types.CollectionCryptoManifestResponse:
-        raise NotImplementedError()
-
     def collection_exists(self, collection_name: str, **kwargs: Any) -> bool:
         raise NotImplementedError()
 
@@ -304,56 +297,6 @@ class QdrantBase:
         field_name: str,
         **kwargs: Any,
     ) -> types.UpdateResult:
-        raise NotImplementedError()
-
-    def apply_crypto_migration_plan(
-        self,
-        collection_name: str,
-        plan: types.CryptoMigrationPlan,
-        **kwargs: Any,
-    ) -> bool:
-        raise NotImplementedError()
-
-    def run_payloads_for_crypto_migration(
-        self,
-        collection_name: str,
-        active_rk_id: str,
-        **kwargs: Any,
-    ) -> types.RunPayloadCryptoMigrationResponse:
-        raise NotImplementedError()
-
-    def export_payload_points(
-        self,
-        collection_name: str,
-        encrypted_payload: types.EncryptedPayloadReadMode,
-        **kwargs: Any,
-    ) -> tuple[list[types.Record], types.PointId | None]:
-        raise NotImplementedError()
-
-    def generate_runtime_resource_key(
-        self,
-        material: str,
-        wrapped_by: str,
-        rk_epoch: int,
-        scope: str,
-        **kwargs: Any,
-    ) -> types.RuntimeResourceKeyGenerateResponse:
-        raise NotImplementedError()
-
-    def rewrap_runtime_resource_keys(
-        self,
-        old_wrapped_by: str,
-        new_wrapped_by: str,
-        **kwargs: Any,
-    ) -> types.RuntimeResourceKeyRewrapResponse:
-        raise NotImplementedError()
-
-    def retire_runtime_resource_keys(
-        self,
-        materials: list[str],
-        target_state: str = "disabled",
-        **kwargs: Any,
-    ) -> types.RuntimeResourceKeyRetireResponse:
         raise NotImplementedError()
 
     def create_vector_name(

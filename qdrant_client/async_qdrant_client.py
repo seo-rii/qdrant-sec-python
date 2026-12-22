@@ -106,10 +106,10 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
     ):
         self._init_options = {
             key: value
-            for key, value in locals().items()
+            for (key, value) in locals().items()
             if key not in ("self", "__class__", "kwargs")
         }
-        self._init_options.update({k: v for k, v in kwargs.items()})
+        self._init_options.update({k: v for (k, v) in kwargs.items()})
         if sum([param is not None for param in (location, url, host, path)]) > 1:
             raise ValueError(
                 "Only one of <location>, <url>, <host> or <path> should be specified."
@@ -187,20 +187,6 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
         raise NotImplementedError(f"gRPC client is not supported for {type(self._client)}")
 
     @property
-    def grpc_private_hnsw_oram(self) -> grpc.PrivateHnswOramStub:
-        """Raw qdrant-sec private HNSW ORAM service using this client's gRPC settings."""
-        if isinstance(self._client, AsyncQdrantRemote):
-            return self._client.grpc_private_hnsw_oram
-        raise NotImplementedError(f"gRPC client is not supported for {type(self._client)}")
-
-    @property
-    def grpc_private_result_oram(self) -> grpc.PrivateResultOramStub:
-        """Raw qdrant-sec private result ORAM service using this client's gRPC settings."""
-        if isinstance(self._client, AsyncQdrantRemote):
-            return self._client.grpc_private_result_oram
-        raise NotImplementedError(f"gRPC client is not supported for {type(self._client)}")
-
-    @property
     def http(self) -> AsyncApis[AsyncApiClient]:
         """REST Client
 
@@ -269,7 +255,6 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
         | list[float]
         | list[list[float]]
         | types.SparseVector
-        | types.CkksEncryptedQueryVector
         | types.Query
         | types.NumpyArray
         | types.Document
@@ -302,7 +287,6 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
                 - If `list[float]` - use as a dense vector for nearest search.
                 - If `list[list[float]]` - use as a multi-vector for nearest search.
                 - If `SparseVector` - use as a sparse vector for nearest search.
-                - If `CkksEncryptedQueryVector` - use as an encrypted vector for nearest search.
                 - If `Query` - use as a query for specific search type.
                 - If `NumpyArray` - use as a dense vector for nearest search.
                 - If `Document` - infer vector from the document text and use it for nearest search (requires `fastembed` package installed).
@@ -440,7 +424,6 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
         | list[float]
         | list[list[float]]
         | types.SparseVector
-        | types.CkksEncryptedQueryVector
         | types.Query
         | types.NumpyArray
         | types.Document
@@ -474,7 +457,6 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
                 - If `list[float]` - use as a dense vector for nearest search.
                 - If `list[list[float]]` - use as a multi-vector for nearest search.
                 - If `SparseVector` - use as a sparse vector for nearest search.
-                - If `CkksEncryptedQueryVector` - use as an encrypted vector for nearest search.
                 - If `Query` - use as a query for specific search type.
                 - If `NumpyArray` - use as a dense vector for nearest search.
                 - If `Document` - infer vector from the document text and use it for nearest search (requires `fastembed` package installed).
@@ -1547,15 +1529,6 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
         assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
         return await self._client.get_collection(collection_name=collection_name, **kwargs)
 
-    async def get_collection_crypto_manifest(
-        self, collection_name: str, **kwargs: Any
-    ) -> types.CollectionCryptoManifestResponse:
-        """Get qdrant-sec crypto manifest for a collection."""
-        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
-        return await self._client.get_collection_crypto_manifest(
-            collection_name=collection_name, **kwargs
-        )
-
     async def collection_exists(self, collection_name: str, **kwargs: Any) -> bool:
         """Check whether collection already exists
 
@@ -1662,10 +1635,6 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
         timeout: int | None = None,
         strict_mode_config: types.StrictModeConfig | None = None,
         metadata: types.Payload | None = None,
-        encryption_config: types.CollectionEncryptionConfig
-        | Mapping[str, Any]
-        | str
-        | None = None,
         payload: types.PayloadStorageParams | None = None,
         **kwargs: Any,
     ) -> bool:
@@ -1713,7 +1682,6 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
                 If timeout is reached - request will return with service error.
             strict_mode_config: Configure limitations for the collection, such as max size, rate limits, etc.
             metadata: Arbitrary JSON-like metadata for the collection
-            encryption_config: qdrant-sec collection encryption rules. Secret key material is not stored here.
             payload:
                 Configuration of the payload storage, e.g. the memory placement of the payload.
                 Overrides the deprecated `on_disk_payload` flag if both are set.
@@ -1738,7 +1706,6 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
             sparse_vectors_config=sparse_vectors_config,
             strict_mode_config=strict_mode_config,
             metadata=metadata,
-            encryption_config=encryption_config,
             payload=payload,
             **kwargs,
         )
@@ -2077,19 +2044,6 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
             **kwargs,
         )
 
-    async def apply_crypto_migration_plan(
-        self,
-        collection_name: str,
-        plan: types.CryptoMigrationPlan,
-        timeout: int | None = None,
-        **kwargs: Any,
-    ) -> bool:
-        """Apply qdrant-sec collection crypto migration plan."""
-        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
-        return await self._client.apply_crypto_migration_plan(
-            collection_name=collection_name, plan=plan, timeout=timeout, **kwargs
-        )
-
     async def create_vector_name(
         self,
         collection_name: str,
@@ -2134,26 +2088,6 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
             **kwargs,
         )
 
-    async def run_payloads_for_crypto_migration(
-        self,
-        collection_name: str,
-        active_rk_id: str,
-        retired_rk_id: str | None = None,
-        dry_run: bool = False,
-        timeout: int | None = None,
-        **kwargs: Any,
-    ) -> types.RunPayloadCryptoMigrationResponse:
-        """Run qdrant-sec payload rewrite for collection crypto migration."""
-        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
-        return await self._client.run_payloads_for_crypto_migration(
-            collection_name=collection_name,
-            active_rk_id=active_rk_id,
-            retired_rk_id=retired_rk_id,
-            dry_run=dry_run,
-            timeout=timeout,
-            **kwargs,
-        )
-
     async def delete_vector_name(
         self,
         collection_name: str,
@@ -2193,72 +2127,6 @@ class AsyncQdrantClient(AsyncQdrantFastembedMixin):
             ordering=ordering,
             timeout=timeout,
             **kwargs,
-        )
-
-    async def export_payload_points(
-        self,
-        collection_name: str,
-        encrypted_payload: types.EncryptedPayloadReadMode,
-        scroll_filter: types.Filter | None = None,
-        limit: int = 10,
-        order_by: types.OrderBy | None = None,
-        offset: types.PointId | None = None,
-        consistency: types.ReadConsistency | None = None,
-        timeout: int | None = None,
-        shard_key_selector: types.ShardKeySelector | None = None,
-        **kwargs: Any,
-    ) -> tuple[list[types.Record], types.PointId | None]:
-        """Export payloads with an explicit qdrant-sec encrypted payload read policy."""
-        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
-        return await self._client.export_payload_points(
-            collection_name=collection_name,
-            encrypted_payload=encrypted_payload,
-            scroll_filter=scroll_filter,
-            limit=limit,
-            order_by=order_by,
-            offset=offset,
-            consistency=consistency,
-            timeout=timeout,
-            shard_key_selector=shard_key_selector,
-            **kwargs,
-        )
-
-    async def generate_runtime_resource_key(
-        self,
-        material: str,
-        wrapped_by: str,
-        rk_epoch: int,
-        scope: str,
-        dry_run: bool = False,
-        **kwargs: Any,
-    ) -> types.RuntimeResourceKeyGenerateResponse:
-        """Generate qdrant-sec runtime resource-key material patch."""
-        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
-        return await self._client.generate_runtime_resource_key(
-            material=material,
-            wrapped_by=wrapped_by,
-            rk_epoch=rk_epoch,
-            scope=scope,
-            dry_run=dry_run,
-            **kwargs,
-        )
-
-    async def rewrap_runtime_resource_keys(
-        self, old_wrapped_by: str, new_wrapped_by: str, dry_run: bool = False, **kwargs: Any
-    ) -> types.RuntimeResourceKeyRewrapResponse:
-        """Rewrap qdrant-sec runtime resource-key material patches."""
-        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
-        return await self._client.rewrap_runtime_resource_keys(
-            old_wrapped_by=old_wrapped_by, new_wrapped_by=new_wrapped_by, dry_run=dry_run, **kwargs
-        )
-
-    async def retire_runtime_resource_keys(
-        self, materials: list[str], target_state: str = "disabled", **kwargs: Any
-    ) -> types.RuntimeResourceKeyRetireResponse:
-        """Retire qdrant-sec runtime resource-key material patches."""
-        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
-        return await self._client.retire_runtime_resource_keys(
-            materials=materials, target_state=target_state, **kwargs
         )
 
     async def list_snapshots(

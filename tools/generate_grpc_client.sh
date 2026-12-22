@@ -1,32 +1,79 @@
 #!/usr/bin/env bash
 
-# Generate from the reviewed, checked-in protocol overlay. qdrant-sec and
-# upstream Qdrant assign different meanings to CreateCollection field 19;
-# replacing these schemas wholesale with either server would break the other.
 set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PYTHON_BIN="${PYTHON_BIN:-python3}"
 TEMP_ENV=$(mktemp -d)
-trap 'rm -rf "$TEMP_ENV"' EXIT
+VENV_DIR="$TEMP_ENV/grpc_generator_venv"
+QDRANT_PATH=$(mktemp -d)
 
-"$PYTHON_BIN" -m venv "$TEMP_ENV/venv"
-VENV_BIN="$TEMP_ENV/venv/bin"
-"$VENV_BIN/python" -m pip install 'grpcio-tools==1.62.0' 'mypy-protobuf==3.3.0'
+trap "rm -rf \"$TEMP_ENV\"; rm -rf \"$QDRANT_PATH\"" EXIT
+
+if [[ "$(python --version 2>&1 | awk '{print $2}')" == "3.10.10" ]]; then
+    PYTHON_BIN="python"
+elif [[ "$(python3 --version 2>&1 | awk '{print $2}')" == "3.10.10" ]]; then
+    PYTHON_BIN="python3"
+elif [[ "$(python3.10 --version 2>&1 | awk '{print $2}')" == "3.10.10" ]]; then
+    PYTHON_BIN="python3.10"
+fi
+
+if [[ -z "$PYTHON_BIN" ]]; then
+    echo "Error: No suitable Python 3.10.10 installation found among {python, python3, python3.10}" >&2
+    exit 1
+fi
+
+"$PYTHON_BIN" -m venv "$VENV_DIR"
+source "$VENV_DIR/bin/activate"
+
+pip install --upgrade pip
+pip install "grpcio==1.62.0"  # as of 1.63.0 grpc complaining that our minimal supported version 1.48 is too old
+pip install "grpcio-tools==1.62.0"  # as of 1.63.0 grpc complaining that our minimal supported version 1.48 is too old
+pip install "mypy-protobuf==3.3.0"  # ^3.3.0
+
+cd "$QDRANT_PATH"
+git clone --sparse --filter=blob:none --depth=1 git@github.com:qdrant/qdrant.git
+
+cd qdrant
+git sparse-checkout add lib/api/src/grpc/proto
+PROTO_DIR="$(pwd)/lib/api/src/grpc/proto"
 
 cd "$PROJECT_ROOT"
-PATH="$VENV_BIN:$PATH" "$VENV_BIN/python" -m grpc_tools.protoc \
+CLIENT_DIR="qdrant_client/proto"
+cp "$PROTO_DIR"/*.proto "$CLIENT_DIR/"
+
+rm -f $CLIENT_DIR/collections_internal_service.proto
+rm -f $CLIENT_DIR/points_internal_service.proto
+rm -f $CLIENT_DIR/qdrant_internal_service.proto
+rm -f $CLIENT_DIR/shard_snapshots_service.proto
+rm -f $CLIENT_DIR/telemetry_internal.proto
+rm -f $CLIENT_DIR/raft_service.proto
+rm -f $CLIENT_DIR/health_check.proto
+rm -f $CLIENT_DIR/storage_read_service.proto
+rm -f $CLIENT_DIR/quota_internal.proto
+
+# Clean qdrant.proto references to those removed files
+cat $CLIENT_DIR/qdrant.proto \
+ | grep -v 'collections_internal_service.proto' \
+ | grep -v 'points_internal_service.proto' \
+ | grep -v 'qdrant_internal_service.proto' \
+ | grep -v 'shard_snapshots_service.proto' \
+ | grep -v 'raft_service.proto' \
+ | grep -v 'health_check.proto' \
+ | grep -v 'storage_read_service.proto' \
+ | grep -v 'quota_internal.proto' \
+  > $CLIENT_DIR/qdrant_tmp.proto
+mv "$CLIENT_DIR/qdrant_tmp.proto" "$CLIENT_DIR/qdrant.proto"
+
+"$VENV_DIR/bin/python" -m grpc_tools.protoc \
   --proto_path=qdrant_client/proto/ \
-  qdrant_client/proto/*.proto \
-  --python_out=qdrant_client/grpc \
-  --grpc_python_out=qdrant_client/grpc \
-  --mypy_out=qdrant_client/grpc
+  -I ./qdrant_client/grpc \
+  ./qdrant_client/proto/*.proto \
+  --python_out=./qdrant_client/grpc \
+  --grpc_python_out=./qdrant_client/grpc \
+  --mypy_out=./qdrant_client/grpc
 
-"$VENV_BIN/python" - <<'PY'
-from pathlib import Path
-import re
+# maybe I'll remove this crutch when google makes normal imports for issue from 2016
+# https://github.com/protocolbuffers/protobuf/issues/1491
+sed -i -re 's/^import (\w*)_pb2/from . import \1_pb2/g' ./qdrant_client/grpc/*.py
 
-for path in Path("qdrant_client/grpc").glob("*_pb2*.py"):
-    text = path.read_text()
-    path.write_text(re.sub(r"^import (\w*)_pb2", r"from . import \1_pb2", text, flags=re.M))
-PY
+deactivate

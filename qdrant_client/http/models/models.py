@@ -367,10 +367,6 @@ class CollectionParams(BaseModel):
     sparse_vectors: Optional[Dict[str, "SparseVectorParams"]] = Field(
         default=None, description="Configuration of the sparse vector storage"
     )
-    encryption: Optional["CollectionEncryptionConfig"] = Field(
-        default=None,
-        description="Capability-oriented collection encryption rules. Secret key material is never stored here.",
-    )
 
 
 class CollectionParamsDiff(BaseModel, extra="forbid"):
@@ -392,217 +388,6 @@ class CollectionParamsDiff(BaseModel, extra="forbid"):
     payload: Optional["PayloadStorageParams"] = Field(
         default=None, description="Update params of the payload storage. If none - it is left unchanged."
     )
-
-
-class CryptoMigrationState(str, Enum):
-    def __str__(self) -> str:
-        return str(self.value)
-
-    DISABLED = "disabled"
-    ENCRYPTING = "encrypting"
-    ACTIVE = "active"
-    ROTATING = "rotating"
-    DECRYPTING = "decrypting"
-
-
-class CryptoMigrationCheckpointStatus(str, Enum):
-    def __str__(self) -> str:
-        return str(self.value)
-
-    PENDING = "pending"
-    RUNNING = "running"
-    VERIFIED = "verified"
-    ROLLED_BACK = "rolled_back"
-
-
-class EncryptionSelectorPayloadPaths(BaseModel, extra="forbid"):
-    kind: Literal["payload_paths"] = Field("payload_paths", description="")
-    paths: List[str] = Field(..., description="Payload dot paths selected for encryption.")
-
-
-class EncryptionSelectorVectorNames(BaseModel, extra="forbid"):
-    kind: Literal["vector_names"] = Field("vector_names", description="")
-    names: List[str] = Field(..., description="Vector names selected for encrypted sidecar storage.")
-
-
-class EncryptionSelectorMetadataKeys(BaseModel, extra="forbid"):
-    kind: Literal["metadata_keys"] = Field("metadata_keys", description="")
-    keys: List[str] = Field(..., description="Payload metadata keys selected for encrypted metadata handling.")
-
-
-EncryptionSelector = Union[
-    EncryptionSelectorPayloadPaths,
-    EncryptionSelectorVectorNames,
-    EncryptionSelectorMetadataKeys,
-]
-
-
-class EncryptionRuleRef(BaseModel, extra="forbid"):
-    id: str = Field(..., description="Rule identifier.")
-    selector: "EncryptionSelector" = Field(..., description="Payload, metadata, or vector selector.")
-    instance: str = Field(..., description="Runtime crypto provider instance id.")
-    binding: Optional[str] = Field(default=None, description="Provider binding contract.")
-
-
-class CollectionEncryptionConfig(BaseModel, extra="forbid"):
-    version: int = Field(..., description="Collection encryption config version.")
-    key_id: Optional[str] = Field(
-        default=None, description="Public key id recorded in encryption envelopes."
-    )
-    crypto_schema_version: Optional[int] = Field(default=1, description="Crypto schema version.")
-    encryption_epoch: Optional[int] = Field(default=0, description="Active resource-key epoch.")
-    migration_state: Optional["CryptoMigrationState"] = Field(
-        default=CryptoMigrationState.ACTIVE, description="Collection crypto migration state."
-    )
-    rules: List["EncryptionRuleRef"] = Field(..., description="Collection encryption rules.")
-
-
-class CryptoMigrationCheckpoint(BaseModel, extra="forbid"):
-    shard_id: int = Field(..., description="Shard identifier covered by this checkpoint.")
-    total_points: int = Field(..., description="Total points expected in this shard migration.")
-    processed_points: int = Field(..., description="Points inspected by the migration run.")
-    rewritten_points: int = Field(..., description="Points verified or rewritten by the migration run.")
-    changed_points: Optional[int] = Field(
-        default=0, description="Points whose encrypted payload bytes actually changed."
-    )
-    status: Optional["CryptoMigrationCheckpointStatus"] = Field(
-        default=CryptoMigrationCheckpointStatus.PENDING,
-        description="Checkpoint verification status.",
-    )
-
-
-class CryptoMigrationPlan(BaseModel, extra="forbid"):
-    """
-    Administrative qdrant-sec collection crypto migration plan.
-    """
-
-    from_: "CryptoMigrationState" = Field(..., alias="from", description="Current crypto state.")
-    to: "CryptoMigrationState" = Field(..., description="Target crypto state.")
-    target_epoch: Optional[int] = Field(default=0, description="Target resource-key epoch.")
-    active_rk_id: Optional[str] = Field(default=None, description="Active resource-key id.")
-    retired_rk_id: Optional[str] = Field(default=None, description="Retired resource-key id.")
-    dry_run: Optional[bool] = Field(default=False, description="Validate without applying.")
-    checkpoints: Optional[List["CryptoMigrationCheckpoint"]] = Field(
-        default=None, description="Verified completion checkpoints."
-    )
-
-    def __init__(self, **data: Any) -> None:
-        if "from_" in data and "from" not in data:
-            data["from"] = data.pop("from_")
-        super().__init__(**data)
-
-
-class RunPayloadCryptoMigration(BaseModel, extra="forbid"):
-    active_rk_id: str = Field(..., description="Active server-side payload resource-key id.")
-    retired_rk_id: Optional[str] = Field(
-        default=None, description="Retired resource-key id required for rotation completion."
-    )
-    dry_run: Optional[bool] = Field(default=False, description="Run rewrite checks without applying.")
-
-
-class RunPayloadCryptoMigrationResponse(BaseModel):
-    checkpoints: List["CryptoMigrationCheckpoint"] = Field(..., description="")
-    completion_plan: "CryptoMigrationPlan" = Field(..., description="")
-    completed: bool = Field(..., description="")
-    dry_run: bool = Field(..., description="")
-
-
-class CollectionCryptoManifestRule(BaseModel):
-    rule_id: str = Field(..., description="Collection rule id.")
-    selector: str = Field(..., description="Selector summarized for clients.")
-    instance: str = Field(..., description="Runtime crypto instance id.")
-    provider: str = Field(..., description="Runtime crypto provider id.")
-    binding: Optional[str] = Field(default=None, description="Provider binding contract.")
-    active_material: Optional[str] = Field(default=None, description="Active material reference.")
-    retired_materials: List[str] = Field(..., description="Retired material references.")
-    client_rk_id: Optional[str] = Field(default=None, description="Client-facing resource-key id.")
-    client_rk_epoch: Optional[int] = Field(default=None, description="Client-facing resource-key epoch.")
-
-
-class CollectionCryptoManifestResourceKey(BaseModel):
-    rk_id: str = Field(..., description="Resource-key id.")
-    material_ref: Optional[str] = Field(default=None, description="Runtime material reference.")
-    epoch: int = Field(..., description="Resource-key epoch.")
-    state: str = Field(..., description="Runtime material state.")
-    scope: Optional[str] = Field(default=None, description="Resource-key scope.")
-    wrapped_by: Optional[str] = Field(default=None, description="Wrapping material id.")
-    used_by_rules: List[str] = Field(..., description="Collection rules using this resource key.")
-
-
-class CollectionCryptoManifestResponse(BaseModel):
-    collection_name: str = Field(..., description="")
-    stable_crypto_id: str = Field(..., description="Stable collection crypto identity.")
-    crypto_schema_version: int = Field(..., description="")
-    encryption_epoch: int = Field(..., description="")
-    migration_state: "CryptoMigrationState" = Field(..., description="")
-    rules: List["CollectionCryptoManifestRule"] = Field(..., description="")
-    resource_keys: List["CollectionCryptoManifestResourceKey"] = Field(..., description="")
-
-
-class RuntimeResourceKeyGenerateRequest(BaseModel, extra="forbid"):
-    material: str = Field(..., description="New resource-key material id.")
-    wrapped_by: str = Field(..., description="Wrapping material id.")
-    rk_epoch: int = Field(..., description="Resource-key epoch.")
-    scope: str = Field(..., description="Resource-key scope.")
-    dry_run: Optional[bool] = Field(default=False, description="Plan without mutating settings.")
-
-
-class RuntimeResourceKeyRewrapRequest(BaseModel, extra="forbid"):
-    old_wrapped_by: str = Field(..., description="Current wrapping material id.")
-    new_wrapped_by: str = Field(..., description="Target wrapping material id.")
-    dry_run: Optional[bool] = Field(default=False, description="Plan without mutating settings.")
-
-
-class RuntimeResourceKeyRewrapMaterialPatch(BaseModel):
-    kind: str = Field(..., description="")
-    wrapped_by: str = Field(..., description="")
-    wrap_algorithm: str = Field(..., description="")
-    nonce: str = Field(..., description="")
-    wrapped_key_b64: str = Field(..., description="")
-    rk_epoch: int = Field(..., description="")
-    state: Optional[str] = Field(default=None, description="")
-    scope: str = Field(..., description="")
-
-
-class RuntimeResourceKeyGenerateResponse(BaseModel):
-    wrapped_by: str = Field(..., description="")
-    dry_run: bool = Field(..., description="")
-    settings_mutated: bool = Field(..., description="")
-    material_count: int = Field(..., description="")
-    estimated_external_calls: int = Field(..., description="")
-    materials: Dict[str, "RuntimeResourceKeyRewrapMaterialPatch"] = Field(..., description="")
-
-
-class RuntimeResourceKeyRewrapResponse(BaseModel):
-    old_wrapped_by: str = Field(..., description="")
-    new_wrapped_by: str = Field(..., description="")
-    dry_run: bool = Field(..., description="")
-    settings_mutated: bool = Field(..., description="")
-    material_count: int = Field(..., description="")
-    estimated_external_calls: int = Field(..., description="")
-    materials: Dict[str, "RuntimeResourceKeyRewrapMaterialPatch"] = Field(..., description="")
-
-
-class RuntimeResourceKeyRetireRequest(BaseModel, extra="forbid"):
-    materials: List[str] = Field(..., description="Retired resource-key material ids.")
-    target_state: str = Field(..., description="Retirement target state. qdrant-sec currently accepts disabled.")
-
-
-class RuntimeResourceKeyRetireMaterialPatch(BaseModel):
-    kind: str = Field(..., description="")
-    rk_epoch: int = Field(..., description="")
-    state: str = Field(..., description="")
-    scope: str = Field(..., description="")
-    wrapped_by: Optional[str] = Field(default=None, description="")
-    wrap_algorithm: Optional[str] = Field(default=None, description="")
-    nonce: Optional[str] = Field(default=None, description="")
-    wrapped_key_b64: Optional[str] = Field(default=None, description="")
-
-
-class RuntimeResourceKeyRetireResponse(BaseModel):
-    target_state: str = Field(..., description="")
-    settings_mutated: bool = Field(..., description="")
-    materials: Dict[str, "RuntimeResourceKeyRetireMaterialPatch"] = Field(..., description="")
 
 
 class CollectionSnapshotTelemetry(BaseModel):
@@ -799,10 +584,6 @@ class CreateCollection(BaseModel, extra="forbid"):
         default=None,
         description="Arbitrary JSON metadata for the collection This can be used to store application-specific information such as creation time, migration data, inference model info, etc.",
     )
-    encryption: Optional["CollectionEncryptionConfig"] = Field(
-        default=None,
-        description="Capability-oriented collection encryption rules. Secret key material is never stored here.",
-    )
 
 
 class CreateFieldIndex(BaseModel, extra="forbid"):
@@ -954,68 +735,6 @@ class DeleteVectorsOperation(BaseModel, extra="forbid"):
     delete_vectors: "DeleteVectors" = Field(..., description="")
 
 
-class CkksEncryptedQuerySignature(BaseModel, extra="forbid"):
-    alg: str = Field(..., description="Signature algorithm.")
-    key_id: str = Field(..., description="Signature verifier key id.")
-    sig: str = Field(..., description="Base64url-no-padding signature.")
-
-
-class CkksEncryptedQueryVectorEnvelope(BaseModel, extra="forbid"):
-    version: int = Field(..., description="CKKS encrypted query envelope version.")
-    scheme: str = Field(..., description="Encrypted vector scheme.")
-    security_profile: str = Field(..., description="CKKS security profile.")
-    collection_id: str = Field(..., description="Stable collection crypto identity.")
-    vector_name: str = Field(..., description="Encrypted vector name.")
-    key_id: str = Field(..., description="Provider key id.")
-    rk_id: str = Field(..., description="Resource-key id.")
-    rk_epoch: int = Field(..., description="Resource-key epoch.")
-    query_nonce: str = Field(..., description="Base64url-no-padding query nonce.")
-    context_digest: str = Field(..., description="Base64url-no-padding OpenFHE context digest.")
-    slots: int = Field(..., description="CKKS slot count.")
-    ciphertext_sha256: str = Field(..., description="Base64url-no-padding SHA-256 digest.")
-    ciphertext: str = Field(..., description="Base64url-no-padding CKKS ciphertext.")
-    signature: "CkksEncryptedQuerySignature" = Field(..., description="Envelope signature.")
-
-
-class CkksEncryptedQueryVector(BaseModel, extra="forbid"):
-    envelope: "CkksEncryptedQueryVectorEnvelope" = Field(
-        ..., description="CKKS encrypted query envelope.", alias="$qdrant_sec_ckks_query"
-    )
-
-    def __init__(self, **data: Any) -> None:
-        if "envelope" in data and "$qdrant_sec_ckks_query" not in data:
-            data["$qdrant_sec_ckks_query"] = data.pop("envelope")
-        super().__init__(**data)
-
-
-class NamedVector(BaseModel, extra="forbid"):
-    """
-    Dense vector data with name
-    """
-
-    name: str = Field(..., description="Name of vector data")
-    vector: List[float] = Field(..., description="Vector data")
-
-
-class NamedSparseVector(BaseModel, extra="forbid"):
-    """
-    Sparse vector data with name
-    """
-
-    name: str = Field(..., description="Name of vector data")
-    vector: "SparseVector" = Field(..., description="Sparse vector data with name")
-
-
-class NamedCkksEncryptedQueryVector(BaseModel, extra="forbid"):
-    name: Optional[str] = Field(default=None, description="Vector name.")
-    envelope: "CkksEncryptedQueryVectorEnvelope" = Field(
-        ..., description="CKKS encrypted query envelope.", alias="$qdrant_sec_ckks_query"
-    )
-
-    def __init__(self, **data: Any) -> None:
-        if "envelope" in data and "$qdrant_sec_ckks_query" not in data:
-            data["$qdrant_sec_ckks_query"] = data.pop("envelope")
-        super().__init__(**data)
 class DenseVectorConfig(BaseModel, extra="forbid"):
     """
     Configuration for creating a new dense named vector.  Only includes properties that define the vector space and cannot be changed after creation. Storage type, index type, and quantization are inferred.
@@ -1639,26 +1358,6 @@ class IndexesOneOf1(BaseModel):
     )
 
 
-class CkksCiphertextHnswOptions(BaseModel, extra="forbid"):
-    hnsw_config: "HnswConfig" = Field(..., description="HNSW graph configuration.")
-    vector_name: str = Field(..., description="Encrypted vector sidecar name.")
-
-
-class IndexesOneOf2(BaseModel):
-    """
-    Use a CKKS ciphertext HNSW graph over encrypted vector sidecar payloads.
-    """
-
-    type: Literal["ckks_ciphertext_hnsw",] = Field(
-        ...,
-        description="Use a CKKS ciphertext HNSW graph over encrypted vector sidecar payloads.",
-    )
-    options: "CkksCiphertextHnswOptions" = Field(
-        ...,
-        description="CKKS ciphertext HNSW index options.",
-    )
-
-
 class InferenceObject(BaseModel, extra="forbid"):
     """
     WARN: Work-in-progress, unimplemented  Custom object for embedding. Requires inference infrastructure, unimplemented.
@@ -1756,13 +1455,6 @@ class InlineResponse20018(BaseModel):
     result: Optional[List["UpdateResult"]] = Field(default=None, description="")
 
 
-class PayloadExportResponse(BaseModel):
-    usage: Optional["Usage"] = None
-    time: Optional[float] = None
-    status: Optional[str] = None
-    result: Optional["ScrollResult"] = None
-
-
 class InlineResponse20019(BaseModel):
     usage: Optional["Usage"] = Field(default=None, description="")
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
@@ -1824,41 +1516,6 @@ class InlineResponse20026(BaseModel):
     time: Optional[float] = Field(default=None, description="Time spent to process this request")
     status: Optional[str] = Field(default=None, description="")
     result: Optional["SearchMatrixOffsetsResponse"] = Field(default=None, description="")
-
-
-class InlineResponse20028(BaseModel):
-    usage: Optional["Usage"] = Field(default=None, description="")
-    time: Optional[float] = Field(default=None, description="Time spent to process this request")
-    status: Optional[str] = Field(default=None, description="")
-    result: Optional["CollectionCryptoManifestResponse"] = Field(default=None, description="")
-
-
-class InlineResponse20029(BaseModel):
-    usage: Optional["Usage"] = Field(default=None, description="")
-    time: Optional[float] = Field(default=None, description="Time spent to process this request")
-    status: Optional[str] = Field(default=None, description="")
-    result: Optional["RunPayloadCryptoMigrationResponse"] = Field(default=None, description="")
-
-
-class InlineResponse20030(BaseModel):
-    usage: Optional["Usage"] = Field(default=None, description="")
-    time: Optional[float] = Field(default=None, description="Time spent to process this request")
-    status: Optional[str] = Field(default=None, description="")
-    result: Optional["RuntimeResourceKeyGenerateResponse"] = Field(default=None, description="")
-
-
-class InlineResponse20031(BaseModel):
-    usage: Optional["Usage"] = Field(default=None, description="")
-    time: Optional[float] = Field(default=None, description="Time spent to process this request")
-    status: Optional[str] = Field(default=None, description="")
-    result: Optional["RuntimeResourceKeyRewrapResponse"] = Field(default=None, description="")
-
-
-class InlineResponse20032(BaseModel):
-    usage: Optional["Usage"] = Field(default=None, description="")
-    time: Optional[float] = Field(default=None, description="Time spent to process this request")
-    status: Optional[str] = Field(default=None, description="")
-    result: Optional["RuntimeResourceKeyRetireResponse"] = Field(default=None, description="")
 
 
 class InlineResponse2003(BaseModel):
@@ -2573,21 +2230,6 @@ class PayloadSelectorExclude(BaseModel, extra="forbid"):
 
 class PayloadSelectorInclude(BaseModel, extra="forbid"):
     include: List[str] = Field(..., description="Only include this payload keys")
-
-
-class EncryptedPayloadReadMode(str, Enum):
-    def __str__(self) -> str:
-        return str(self.value)
-
-    RAW = "raw"
-    REDACTED = "redacted"
-    DECRYPTED = "decrypted"
-
-
-class PayloadEncryptedReadPolicy(BaseModel, extra="forbid"):
-    encrypted_payload: "EncryptedPayloadReadMode" = Field(
-        ..., description="How encrypted payload markers should be returned."
-    )
 
 
 class PayloadStorageParams(BaseModel, extra="forbid"):
@@ -3589,13 +3231,6 @@ class SnapshotDescription(BaseModel):
     checksum: Optional[str] = Field(default=None, description="")
 
 
-class SnapshotEncryptedPayloadExportMode(str, Enum):
-    def __str__(self) -> str:
-        return str(self.value)
-
-    RAW = "raw"
-
-
 class SnapshotPriority(str, Enum):
     """
     Defines source of truth for snapshot recovery:  `NoSync` means - restore snapshot without *any* additional synchronization. `Snapshot` means - prefer snapshot data over the current state. `Replica` means - prefer existing data over the snapshot.
@@ -4528,7 +4163,6 @@ IdfParams = Union[
 Indexes = Union[
     IndexesOneOf,
     IndexesOneOf1,
-    IndexesOneOf2,
 ]
 LowMemoryMode = Union[
     LowMemoryModeOneOf,
@@ -4547,12 +4181,6 @@ Match = Union[
 MaxOptimizationThreads = Union[
     StrictInt,
     MaxOptimizationThreadsSetting,
-]
-NamedVectorStruct = Union[
-    List[StrictFloat],
-    NamedCkksEncryptedQueryVector,
-    NamedVector,
-    NamedSparseVector,
 ]
 OptimizersStatus = Union[
     OptimizersStatusOneOf,
@@ -4579,7 +4207,6 @@ PayloadSchemaParams = Union[
 PayloadSelector = Union[
     PayloadSelectorInclude,
     PayloadSelectorExclude,
-    PayloadEncryptedReadPolicy,
 ]
 PayloadStorageType = Union[
     PayloadStorageTypeOneOf,
@@ -4763,7 +4390,6 @@ VectorInput = Union[
     ExtendedPointId,
     Document,
     Image,
-    CkksEncryptedQueryVector,
     InferenceObject,
 ]
 VectorStruct = Union[

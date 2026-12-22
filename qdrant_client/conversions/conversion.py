@@ -1,4 +1,3 @@
-import json
 import uuid
 from datetime import date, datetime, timezone
 from typing import Any, Mapping, Sequence, get_args
@@ -952,13 +951,6 @@ class GrpcToRest:
             return list(val.fields)
         if name == "exclude":
             return rest.PayloadSelectorExclude(exclude=list(val.fields))
-        if name == "encrypted":
-            mode = {
-                grpc.PayloadEncryptedSelector.ENCRYPTED_PAYLOAD_RAW: rest.EncryptedPayloadReadMode.RAW,
-                grpc.PayloadEncryptedSelector.ENCRYPTED_PAYLOAD_REDACTED: rest.EncryptedPayloadReadMode.REDACTED,
-                grpc.PayloadEncryptedSelector.ENCRYPTED_PAYLOAD_DECRYPTED: rest.EncryptedPayloadReadMode.DECRYPTED,
-            }[val.mode]
-            return rest.PayloadEncryptedReadPolicy(encrypted_payload=mode)
 
         raise ValueError(f"invalid WithPayloadSelector model: {model}")  # pragma: no cover
 
@@ -1261,33 +1253,6 @@ class GrpcToRest:
         )
 
     @classmethod
-    def convert_ckks_encrypted_query_vector(
-        cls, model: grpc.CkksEncryptedQueryVector
-    ) -> rest.CkksEncryptedQueryVector:
-        return rest.CkksEncryptedQueryVector(
-            envelope=rest.CkksEncryptedQueryVectorEnvelope(
-                version=model.version,
-                scheme=model.scheme,
-                security_profile=model.security_profile,
-                collection_id=model.collection_id,
-                vector_name=model.vector_name,
-                key_id=model.key_id,
-                rk_id=model.rk_id,
-                rk_epoch=model.rk_epoch,
-                query_nonce=model.query_nonce,
-                context_digest=model.context_digest,
-                slots=model.slots,
-                ciphertext_sha256=model.ciphertext_sha256,
-                ciphertext=model.ciphertext,
-                signature=rest.CkksEncryptedQuerySignature(
-                    alg=model.signature_alg,
-                    key_id=model.signature_key_id,
-                    sig=model.signature_b64,
-                ),
-            )
-        )
-
-    @classmethod
     def convert_vector_input(cls, model: grpc.VectorInput) -> rest.VectorInput:
         name = model.WhichOneof("variant")
         if name is None:
@@ -1308,8 +1273,6 @@ class GrpcToRest:
             return cls.convert_image(val)
         if name == "object":
             return cls.convert_inference_object(val)
-        if name == "ckks_encrypted_query":
-            return cls.convert_ckks_encrypted_query_vector(val)
         raise ValueError(f"invalid VectorInput model: {model}")  # pragma: no cover
 
     @classmethod
@@ -2479,7 +2442,7 @@ class GrpcToRest:
             replication_factor=model.replication_factor
             if model.HasField("replication_factor")
             else None,
-            placement=list(model.placement),
+            placement=model.placement,
             initial_state=cls.convert_replica_state(model.initial_state)
             if model.HasField("initial_state")
             else None,
@@ -2921,18 +2884,6 @@ class GrpcToRest:
 
 
 class RestToGrpc:
-    @classmethod
-    def convert_collection_encryption_config_json(
-        cls, model: rest.CollectionEncryptionConfig | Mapping[str, Any] | str
-    ) -> str:
-        if isinstance(model, str):
-            return model
-        if isinstance(model, rest.CollectionEncryptionConfig):
-            if hasattr(model, "model_dump_json"):
-                return model.model_dump_json(by_alias=True, exclude_none=True)
-            return model.json(by_alias=True, exclude_none=True)
-        return json.dumps(model, separators=(",", ":"))
-
     @classmethod
     def convert_filter(cls, model: rest.Filter) -> grpc.Filter:
         def convert_conditions(
@@ -3669,18 +3620,6 @@ class RestToGrpc:
             return grpc.WithPayloadSelector(
                 exclude=grpc.PayloadExcludeSelector(fields=model.exclude)
             )
-        if isinstance(model, rest.PayloadEncryptedReadPolicy):
-            mode = {
-                rest.EncryptedPayloadReadMode.RAW: grpc.PayloadEncryptedSelector.ENCRYPTED_PAYLOAD_RAW,
-                rest.EncryptedPayloadReadMode.REDACTED: grpc.PayloadEncryptedSelector.ENCRYPTED_PAYLOAD_REDACTED,
-                rest.EncryptedPayloadReadMode.DECRYPTED: grpc.PayloadEncryptedSelector.ENCRYPTED_PAYLOAD_DECRYPTED,
-                "raw": grpc.PayloadEncryptedSelector.ENCRYPTED_PAYLOAD_RAW,
-                "redacted": grpc.PayloadEncryptedSelector.ENCRYPTED_PAYLOAD_REDACTED,
-                "decrypted": grpc.PayloadEncryptedSelector.ENCRYPTED_PAYLOAD_DECRYPTED,
-            }[model.encrypted_payload]
-            return grpc.WithPayloadSelector(
-                encrypted=grpc.PayloadEncryptedSelector(mode=mode)
-            )
         raise ValueError(f"invalid PayloadSelector model: {model}")  # pragma: no cover
 
     @classmethod
@@ -4028,30 +3967,6 @@ class RestToGrpc:
         )
 
     @classmethod
-    def convert_ckks_encrypted_query_vector(
-        cls, model: rest.CkksEncryptedQueryVector | rest.NamedCkksEncryptedQueryVector
-    ) -> grpc.CkksEncryptedQueryVector:
-        envelope = model.envelope
-        return grpc.CkksEncryptedQueryVector(
-            version=envelope.version,
-            scheme=envelope.scheme,
-            security_profile=envelope.security_profile,
-            collection_id=envelope.collection_id,
-            vector_name=envelope.vector_name,
-            key_id=envelope.key_id,
-            rk_id=envelope.rk_id,
-            rk_epoch=envelope.rk_epoch,
-            query_nonce=envelope.query_nonce,
-            context_digest=envelope.context_digest,
-            slots=envelope.slots,
-            ciphertext_sha256=envelope.ciphertext_sha256,
-            ciphertext=envelope.ciphertext,
-            signature_alg=envelope.signature.alg,
-            signature_key_id=envelope.signature.key_id,
-            signature_b64=envelope.signature.sig,
-        )
-
-    @classmethod
     def convert_vector_input(cls, model: rest.VectorInput) -> grpc.VectorInput:
         if isinstance(model, list):
             if len(model) != 0 and isinstance(
@@ -4067,10 +3982,6 @@ class RestToGrpc:
             return grpc.VectorInput(document=cls.convert_document(model))
         if isinstance(model, rest.Image):
             return grpc.VectorInput(image=cls.convert_image(model))
-        if isinstance(model, rest.CkksEncryptedQueryVector):
-            return grpc.VectorInput(
-                ckks_encrypted_query=cls.convert_ckks_encrypted_query_vector(model)
-            )
         if isinstance(model, rest.InferenceObject):
             return grpc.VectorInput(object=cls.convert_inference_object(model))
 

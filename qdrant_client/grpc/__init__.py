@@ -8,7 +8,3 @@ from .points_service_pb2_grpc import *
 from .snapshots_service_pb2_grpc import *
 from .qdrant_pb2 import *
 from .qdrant_pb2_grpc import *
-from .private_hnsw_oram_service_pb2 import *
-from .private_hnsw_oram_service_pb2_grpc import *
-from .private_result_oram_service_pb2 import *
-from .private_result_oram_service_pb2_grpc import *

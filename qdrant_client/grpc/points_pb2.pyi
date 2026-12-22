@@ -582,65 +582,6 @@ class MultiDenseVector(google.protobuf.message.Message):
 
 global___MultiDenseVector = MultiDenseVector
 
-class CkksEncryptedQueryVector(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
-
-    VERSION_FIELD_NUMBER: builtins.int
-    SCHEME_FIELD_NUMBER: builtins.int
-    SECURITY_PROFILE_FIELD_NUMBER: builtins.int
-    CONTEXT_DIGEST_FIELD_NUMBER: builtins.int
-    SLOTS_FIELD_NUMBER: builtins.int
-    CIPHERTEXT_FIELD_NUMBER: builtins.int
-    CIPHERTEXT_SHA256_FIELD_NUMBER: builtins.int
-    COLLECTION_ID_FIELD_NUMBER: builtins.int
-    VECTOR_NAME_FIELD_NUMBER: builtins.int
-    KEY_ID_FIELD_NUMBER: builtins.int
-    RK_ID_FIELD_NUMBER: builtins.int
-    RK_EPOCH_FIELD_NUMBER: builtins.int
-    SIGNATURE_ALG_FIELD_NUMBER: builtins.int
-    SIGNATURE_KEY_ID_FIELD_NUMBER: builtins.int
-    SIGNATURE_B64_FIELD_NUMBER: builtins.int
-    QUERY_NONCE_FIELD_NUMBER: builtins.int
-    version: builtins.int
-    scheme: builtins.str
-    security_profile: builtins.str
-    context_digest: builtins.str
-    slots: builtins.int
-    ciphertext: builtins.str
-    ciphertext_sha256: builtins.str
-    collection_id: builtins.str
-    vector_name: builtins.str
-    key_id: builtins.str
-    rk_id: builtins.str
-    rk_epoch: builtins.int
-    signature_alg: builtins.str
-    signature_key_id: builtins.str
-    signature_b64: builtins.str
-    query_nonce: builtins.str
-    def __init__(
-        self,
-        *,
-        version: builtins.int = ...,
-        scheme: builtins.str = ...,
-        security_profile: builtins.str = ...,
-        context_digest: builtins.str = ...,
-        slots: builtins.int = ...,
-        ciphertext: builtins.str = ...,
-        ciphertext_sha256: builtins.str = ...,
-        collection_id: builtins.str = ...,
-        vector_name: builtins.str = ...,
-        key_id: builtins.str = ...,
-        rk_id: builtins.str = ...,
-        rk_epoch: builtins.int = ...,
-        signature_alg: builtins.str = ...,
-        signature_key_id: builtins.str = ...,
-        signature_b64: builtins.str = ...,
-        query_nonce: builtins.str = ...,
-    ) -> None: ...
-    def ClearField(self, field_name: typing_extensions.Literal["ciphertext", b"ciphertext", "ciphertext_sha256", b"ciphertext_sha256", "collection_id", b"collection_id", "context_digest", b"context_digest", "key_id", b"key_id", "query_nonce", b"query_nonce", "rk_epoch", b"rk_epoch", "rk_id", b"rk_id", "scheme", b"scheme", "security_profile", b"security_profile", "signature_alg", b"signature_alg", "signature_b64", b"signature_b64", "signature_key_id", b"signature_key_id", "slots", b"slots", "vector_name", b"vector_name", "version", b"version"]) -> None: ...
-
-global___CkksEncryptedQueryVector = CkksEncryptedQueryVector
-
 class VectorInput(google.protobuf.message.Message):
     """Vector type to be used in queries.
     Ids will be substituted with their corresponding vectors from the collection.
@@ -655,7 +596,6 @@ class VectorInput(google.protobuf.message.Message):
     DOCUMENT_FIELD_NUMBER: builtins.int
     IMAGE_FIELD_NUMBER: builtins.int
     OBJECT_FIELD_NUMBER: builtins.int
-    CKKS_ENCRYPTED_QUERY_FIELD_NUMBER: builtins.int
     @property
     def id(self) -> qdrant_common_pb2.PointId: ...
     @property
@@ -670,8 +610,6 @@ class VectorInput(google.protobuf.message.Message):
     def image(self) -> global___Image: ...
     @property
     def object(self) -> global___InferenceObject: ...
-    @property
-    def ckks_encrypted_query(self) -> global___CkksEncryptedQueryVector: ...
     def __init__(
         self,
         *,
@@ -682,11 +620,10 @@ class VectorInput(google.protobuf.message.Message):
         document: global___Document | None = ...,
         image: global___Image | None = ...,
         object: global___InferenceObject | None = ...,
-        ckks_encrypted_query: global___CkksEncryptedQueryVector | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing_extensions.Literal["ckks_encrypted_query", b"ckks_encrypted_query", "dense", b"dense", "document", b"document", "id", b"id", "image", b"image", "multi_dense", b"multi_dense", "object", b"object", "sparse", b"sparse", "variant", b"variant"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["ckks_encrypted_query", b"ckks_encrypted_query", "dense", b"dense", "document", b"document", "id", b"id", "image", b"image", "multi_dense", b"multi_dense", "object", b"object", "sparse", b"sparse", "variant", b"variant"]) -> None: ...
-    def WhichOneof(self, oneof_group: typing_extensions.Literal["variant", b"variant"]) -> typing_extensions.Literal["id", "dense", "sparse", "multi_dense", "document", "image", "object", "ckks_encrypted_query"] | None: ...
+    def HasField(self, field_name: typing_extensions.Literal["dense", b"dense", "document", b"document", "id", b"id", "image", b"image", "multi_dense", b"multi_dense", "object", b"object", "sparse", b"sparse", "variant", b"variant"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["dense", b"dense", "document", b"document", "id", b"id", "image", b"image", "multi_dense", b"multi_dense", "object", b"object", "sparse", b"sparse", "variant", b"variant"]) -> None: ...
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["variant", b"variant"]) -> typing_extensions.Literal["id", "dense", "sparse", "multi_dense", "document", "image", "object"] | None: ...
 
 global___VectorInput = VectorInput
 
@@ -1468,62 +1405,28 @@ class PayloadExcludeSelector(google.protobuf.message.Message):
 
 global___PayloadExcludeSelector = PayloadExcludeSelector
 
-class PayloadEncryptedSelector(google.protobuf.message.Message):
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
-
-    class _EncryptedPayloadReadMode:
-        ValueType = typing.NewType("ValueType", builtins.int)
-        V: typing_extensions.TypeAlias = ValueType
-
-    class _EncryptedPayloadReadModeEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[PayloadEncryptedSelector._EncryptedPayloadReadMode.ValueType], builtins.type):  # noqa: F821
-        DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
-        ENCRYPTED_PAYLOAD_RAW: PayloadEncryptedSelector._EncryptedPayloadReadMode.ValueType  # 0
-        ENCRYPTED_PAYLOAD_REDACTED: PayloadEncryptedSelector._EncryptedPayloadReadMode.ValueType  # 1
-        ENCRYPTED_PAYLOAD_DECRYPTED: PayloadEncryptedSelector._EncryptedPayloadReadMode.ValueType  # 2
-
-    class EncryptedPayloadReadMode(_EncryptedPayloadReadMode, metaclass=_EncryptedPayloadReadModeEnumTypeWrapper): ...
-    ENCRYPTED_PAYLOAD_RAW: PayloadEncryptedSelector.EncryptedPayloadReadMode.ValueType  # 0
-    ENCRYPTED_PAYLOAD_REDACTED: PayloadEncryptedSelector.EncryptedPayloadReadMode.ValueType  # 1
-    ENCRYPTED_PAYLOAD_DECRYPTED: PayloadEncryptedSelector.EncryptedPayloadReadMode.ValueType  # 2
-
-    MODE_FIELD_NUMBER: builtins.int
-    mode: global___PayloadEncryptedSelector.EncryptedPayloadReadMode.ValueType
-    """How encrypted payload markers should be returned."""
-    def __init__(
-        self,
-        *,
-        mode: global___PayloadEncryptedSelector.EncryptedPayloadReadMode.ValueType = ...,
-    ) -> None: ...
-    def ClearField(self, field_name: typing_extensions.Literal["mode", b"mode"]) -> None: ...
-
-global___PayloadEncryptedSelector = PayloadEncryptedSelector
-
 class WithPayloadSelector(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
 
     ENABLE_FIELD_NUMBER: builtins.int
     INCLUDE_FIELD_NUMBER: builtins.int
     EXCLUDE_FIELD_NUMBER: builtins.int
-    ENCRYPTED_FIELD_NUMBER: builtins.int
     enable: builtins.bool
     """If `true` - return all payload, if `false` - none"""
     @property
     def include(self) -> global___PayloadIncludeSelector: ...
     @property
     def exclude(self) -> global___PayloadExcludeSelector: ...
-    @property
-    def encrypted(self) -> global___PayloadEncryptedSelector: ...
     def __init__(
         self,
         *,
         enable: builtins.bool = ...,
         include: global___PayloadIncludeSelector | None = ...,
         exclude: global___PayloadExcludeSelector | None = ...,
-        encrypted: global___PayloadEncryptedSelector | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing_extensions.Literal["enable", b"enable", "encrypted", b"encrypted", "exclude", b"exclude", "include", b"include", "selector_options", b"selector_options"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["enable", b"enable", "encrypted", b"encrypted", "exclude", b"exclude", "include", b"include", "selector_options", b"selector_options"]) -> None: ...
-    def WhichOneof(self, oneof_group: typing_extensions.Literal["selector_options", b"selector_options"]) -> typing_extensions.Literal["enable", "include", "exclude", "encrypted"] | None: ...
+    def HasField(self, field_name: typing_extensions.Literal["enable", b"enable", "exclude", b"exclude", "include", b"include", "selector_options", b"selector_options"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["enable", b"enable", "exclude", b"exclude", "include", b"include", "selector_options", b"selector_options"]) -> None: ...
+    def WhichOneof(self, oneof_group: typing_extensions.Literal["selector_options", b"selector_options"]) -> typing_extensions.Literal["enable", "include", "exclude"] | None: ...
 
 global___WithPayloadSelector = WithPayloadSelector
 
@@ -1846,7 +1749,6 @@ class SearchPoints(google.protobuf.message.Message):
     TIMEOUT_FIELD_NUMBER: builtins.int
     SHARD_KEY_SELECTOR_FIELD_NUMBER: builtins.int
     SPARSE_INDICES_FIELD_NUMBER: builtins.int
-    CKKS_ENCRYPTED_QUERY_FIELD_NUMBER: builtins.int
     collection_name: builtins.str
     """name of the collection"""
     @property
@@ -1882,8 +1784,6 @@ class SearchPoints(google.protobuf.message.Message):
         """Specify in which shards to look for the points, if not specified - look in all shards"""
     @property
     def sparse_indices(self) -> global___SparseIndices: ...
-    @property
-    def ckks_encrypted_query(self) -> global___CkksEncryptedQueryVector: ...
     def __init__(
         self,
         *,
@@ -1901,12 +1801,9 @@ class SearchPoints(google.protobuf.message.Message):
         timeout: builtins.int | None = ...,
         shard_key_selector: global___ShardKeySelector | None = ...,
         sparse_indices: global___SparseIndices | None = ...,
-        ckks_encrypted_query: global___CkksEncryptedQueryVector | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing_extensions.Literal["_ckks_encrypted_query", b"_ckks_encrypted_query", "_offset", b"_offset", "_read_consistency", b"_read_consistency", "_score_threshold", b"_score_threshold", "_shard_key_selector", b"_shard_key_selector", "_sparse_indices", b"_sparse_indices", "_timeout", b"_timeout", "_vector_name", b"_vector_name", "_with_vectors", b"_with_vectors", "ckks_encrypted_query", b"ckks_encrypted_query", "filter", b"filter", "offset", b"offset", "params", b"params", "read_consistency", b"read_consistency", "score_threshold", b"score_threshold", "shard_key_selector", b"shard_key_selector", "sparse_indices", b"sparse_indices", "timeout", b"timeout", "vector_name", b"vector_name", "with_payload", b"with_payload", "with_vectors", b"with_vectors"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["_ckks_encrypted_query", b"_ckks_encrypted_query", "_offset", b"_offset", "_read_consistency", b"_read_consistency", "_score_threshold", b"_score_threshold", "_shard_key_selector", b"_shard_key_selector", "_sparse_indices", b"_sparse_indices", "_timeout", b"_timeout", "_vector_name", b"_vector_name", "_with_vectors", b"_with_vectors", "ckks_encrypted_query", b"ckks_encrypted_query", "collection_name", b"collection_name", "filter", b"filter", "limit", b"limit", "offset", b"offset", "params", b"params", "read_consistency", b"read_consistency", "score_threshold", b"score_threshold", "shard_key_selector", b"shard_key_selector", "sparse_indices", b"sparse_indices", "timeout", b"timeout", "vector", b"vector", "vector_name", b"vector_name", "with_payload", b"with_payload", "with_vectors", b"with_vectors"]) -> None: ...
-    @typing.overload
-    def WhichOneof(self, oneof_group: typing_extensions.Literal["_ckks_encrypted_query", b"_ckks_encrypted_query"]) -> typing_extensions.Literal["ckks_encrypted_query"] | None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_offset", b"_offset", "_read_consistency", b"_read_consistency", "_score_threshold", b"_score_threshold", "_shard_key_selector", b"_shard_key_selector", "_sparse_indices", b"_sparse_indices", "_timeout", b"_timeout", "_vector_name", b"_vector_name", "_with_vectors", b"_with_vectors", "filter", b"filter", "offset", b"offset", "params", b"params", "read_consistency", b"read_consistency", "score_threshold", b"score_threshold", "shard_key_selector", b"shard_key_selector", "sparse_indices", b"sparse_indices", "timeout", b"timeout", "vector_name", b"vector_name", "with_payload", b"with_payload", "with_vectors", b"with_vectors"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_offset", b"_offset", "_read_consistency", b"_read_consistency", "_score_threshold", b"_score_threshold", "_shard_key_selector", b"_shard_key_selector", "_sparse_indices", b"_sparse_indices", "_timeout", b"_timeout", "_vector_name", b"_vector_name", "_with_vectors", b"_with_vectors", "collection_name", b"collection_name", "filter", b"filter", "limit", b"limit", "offset", b"offset", "params", b"params", "read_consistency", b"read_consistency", "score_threshold", b"score_threshold", "shard_key_selector", b"shard_key_selector", "sparse_indices", b"sparse_indices", "timeout", b"timeout", "vector", b"vector", "vector_name", b"vector_name", "with_payload", b"with_payload", "with_vectors", b"with_vectors"]) -> None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_offset", b"_offset"]) -> typing_extensions.Literal["offset"] | None: ...
     @typing.overload
@@ -2008,7 +1905,6 @@ class SearchPointGroups(google.protobuf.message.Message):
     TIMEOUT_FIELD_NUMBER: builtins.int
     SHARD_KEY_SELECTOR_FIELD_NUMBER: builtins.int
     SPARSE_INDICES_FIELD_NUMBER: builtins.int
-    CKKS_ENCRYPTED_QUERY_FIELD_NUMBER: builtins.int
     collection_name: builtins.str
     """Name of the collection"""
     @property
@@ -2052,8 +1948,6 @@ class SearchPointGroups(google.protobuf.message.Message):
         """Specify in which shards to look for the points, if not specified - look in all shards"""
     @property
     def sparse_indices(self) -> global___SparseIndices: ...
-    @property
-    def ckks_encrypted_query(self) -> global___CkksEncryptedQueryVector: ...
     def __init__(
         self,
         *,
@@ -2073,12 +1967,9 @@ class SearchPointGroups(google.protobuf.message.Message):
         timeout: builtins.int | None = ...,
         shard_key_selector: global___ShardKeySelector | None = ...,
         sparse_indices: global___SparseIndices | None = ...,
-        ckks_encrypted_query: global___CkksEncryptedQueryVector | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing_extensions.Literal["_ckks_encrypted_query", b"_ckks_encrypted_query", "_read_consistency", b"_read_consistency", "_score_threshold", b"_score_threshold", "_shard_key_selector", b"_shard_key_selector", "_sparse_indices", b"_sparse_indices", "_timeout", b"_timeout", "_vector_name", b"_vector_name", "_with_lookup", b"_with_lookup", "_with_vectors", b"_with_vectors", "ckks_encrypted_query", b"ckks_encrypted_query", "filter", b"filter", "params", b"params", "read_consistency", b"read_consistency", "score_threshold", b"score_threshold", "shard_key_selector", b"shard_key_selector", "sparse_indices", b"sparse_indices", "timeout", b"timeout", "vector_name", b"vector_name", "with_lookup", b"with_lookup", "with_payload", b"with_payload", "with_vectors", b"with_vectors"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing_extensions.Literal["_ckks_encrypted_query", b"_ckks_encrypted_query", "_read_consistency", b"_read_consistency", "_score_threshold", b"_score_threshold", "_shard_key_selector", b"_shard_key_selector", "_sparse_indices", b"_sparse_indices", "_timeout", b"_timeout", "_vector_name", b"_vector_name", "_with_lookup", b"_with_lookup", "_with_vectors", b"_with_vectors", "ckks_encrypted_query", b"ckks_encrypted_query", "collection_name", b"collection_name", "filter", b"filter", "group_by", b"group_by", "group_size", b"group_size", "limit", b"limit", "params", b"params", "read_consistency", b"read_consistency", "score_threshold", b"score_threshold", "shard_key_selector", b"shard_key_selector", "sparse_indices", b"sparse_indices", "timeout", b"timeout", "vector", b"vector", "vector_name", b"vector_name", "with_lookup", b"with_lookup", "with_payload", b"with_payload", "with_vectors", b"with_vectors"]) -> None: ...
-    @typing.overload
-    def WhichOneof(self, oneof_group: typing_extensions.Literal["_ckks_encrypted_query", b"_ckks_encrypted_query"]) -> typing_extensions.Literal["ckks_encrypted_query"] | None: ...
+    def HasField(self, field_name: typing_extensions.Literal["_read_consistency", b"_read_consistency", "_score_threshold", b"_score_threshold", "_shard_key_selector", b"_shard_key_selector", "_sparse_indices", b"_sparse_indices", "_timeout", b"_timeout", "_vector_name", b"_vector_name", "_with_lookup", b"_with_lookup", "_with_vectors", b"_with_vectors", "filter", b"filter", "params", b"params", "read_consistency", b"read_consistency", "score_threshold", b"score_threshold", "shard_key_selector", b"shard_key_selector", "sparse_indices", b"sparse_indices", "timeout", b"timeout", "vector_name", b"vector_name", "with_lookup", b"with_lookup", "with_payload", b"with_payload", "with_vectors", b"with_vectors"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing_extensions.Literal["_read_consistency", b"_read_consistency", "_score_threshold", b"_score_threshold", "_shard_key_selector", b"_shard_key_selector", "_sparse_indices", b"_sparse_indices", "_timeout", b"_timeout", "_vector_name", b"_vector_name", "_with_lookup", b"_with_lookup", "_with_vectors", b"_with_vectors", "collection_name", b"collection_name", "filter", b"filter", "group_by", b"group_by", "group_size", b"group_size", "limit", b"limit", "params", b"params", "read_consistency", b"read_consistency", "score_threshold", b"score_threshold", "shard_key_selector", b"shard_key_selector", "sparse_indices", b"sparse_indices", "timeout", b"timeout", "vector", b"vector", "vector_name", b"vector_name", "with_lookup", b"with_lookup", "with_payload", b"with_payload", "with_vectors", b"with_vectors"]) -> None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing_extensions.Literal["_read_consistency", b"_read_consistency"]) -> typing_extensions.Literal["read_consistency"] | None: ...
     @typing.overload

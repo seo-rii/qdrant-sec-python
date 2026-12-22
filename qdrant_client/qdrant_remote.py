@@ -1,8 +1,6 @@
 import importlib.metadata
-import json
 import math
 import platform
-from uuid import UUID
 from multiprocessing import get_all_start_methods
 from threading import Thread
 
@@ -175,10 +173,7 @@ class QdrantRemote(QdrantBase):
             self._rest_headers["api-key"] = api_key
             self._grpc_headers.append(("api-key", api_key))
 
-        try:
-            client_version = importlib.metadata.version("qdrant-sec-python")
-        except importlib.metadata.PackageNotFoundError:
-            client_version = importlib.metadata.version("qdrant-client")
+        client_version = importlib.metadata.version("qdrant-sec-python")
         python_version = platform.python_version()
         user_agent = f"python-client/{client_version} python/{python_version}"
         if "User-Agent" in self._rest_headers:
@@ -249,8 +244,6 @@ class QdrantRemote(QdrantBase):
         self._grpc_collections_client_pool: list[grpc.CollectionsStub] | None = None
         self._grpc_snapshots_client_pool: list[grpc.SnapshotsStub] | None = None
         self._grpc_root_client_pool: list[grpc.QdrantStub] | None = None
-        self._grpc_private_hnsw_oram_client_pool: list[grpc.PrivateHnswOramStub] | None = None
-        self._grpc_private_result_oram_client_pool: list[grpc.PrivateResultOramStub] | None = None
         self._grpc_client_next_index: int = 0  # The next index to use
 
         self._aio_grpc_points_client: grpc.PointsStub | None = None
@@ -277,10 +270,7 @@ class QdrantRemote(QdrantBase):
         rest_uri: str, rest_headers: dict[str, Any], auth: Any, timeout: int
     ) -> None:
         try:
-            try:
-                client_version = importlib.metadata.version("qdrant-sec-python")
-            except importlib.metadata.PackageNotFoundError:
-                client_version = importlib.metadata.version("qdrant-client")
+            client_version = importlib.metadata.version("qdrant-sec-python")
             server_version = get_server_version(rest_uri, rest_headers, auth, timeout)
 
             if not server_version:
@@ -444,26 +434,6 @@ class QdrantRemote(QdrantBase):
         return self._grpc_points_client_pool[self._next_grpc_client()]
 
     @property
-    def grpc_private_hnsw_oram(self) -> grpc.PrivateHnswOramStub:
-        """Raw qdrant-sec private HNSW ORAM service on the authenticated gRPC channels."""
-        if self._grpc_private_hnsw_oram_client_pool is None:
-            self._init_grpc_channel()
-            self._grpc_private_hnsw_oram_client_pool = [
-                grpc.PrivateHnswOramStub(channel) for channel in self._grpc_channel_pool
-            ]
-        return self._grpc_private_hnsw_oram_client_pool[self._next_grpc_client()]
-
-    @property
-    def grpc_private_result_oram(self) -> grpc.PrivateResultOramStub:
-        """Raw qdrant-sec private result ORAM service on the authenticated gRPC channels."""
-        if self._grpc_private_result_oram_client_pool is None:
-            self._init_grpc_channel()
-            self._grpc_private_result_oram_client_pool = [
-                grpc.PrivateResultOramStub(channel) for channel in self._grpc_channel_pool
-            ]
-        return self._grpc_private_result_oram_client_pool[self._next_grpc_client()]
-
-    @property
     def grpc_snapshots(self) -> grpc.SnapshotsStub:
         """gRPC client for snapshots methods
 
@@ -512,7 +482,6 @@ class QdrantRemote(QdrantBase):
         | list[float]
         | list[list[float]]
         | types.SparseVector
-        | types.CkksEncryptedQueryVector
         | types.Query
         | types.NumpyArray
         | types.Document
@@ -689,7 +658,6 @@ class QdrantRemote(QdrantBase):
         | list[float]
         | list[list[float]]
         | types.SparseVector
-        | types.CkksEncryptedQueryVector
         | types.Query
         | types.NumpyArray
         | types.Document
@@ -1957,17 +1925,6 @@ class QdrantRemote(QdrantBase):
         assert result is not None, "Get collection returned None"
         return result
 
-    def get_collection_crypto_manifest(
-        self, collection_name: str, **kwargs: Any
-    ) -> types.CollectionCryptoManifestResponse:
-        result: types.CollectionCryptoManifestResponse | None = (
-            self.http.collections_api.get_collection_crypto_manifest(
-                collection_name=collection_name
-            ).result
-        )
-        assert result is not None, "Get collection crypto manifest returned None"
-        return result
-
     def collection_exists(self, collection_name: str, **kwargs: Any) -> bool:
         if self._prefer_grpc:
             return self.grpc_collections.CollectionExists(
@@ -2104,13 +2061,10 @@ class QdrantRemote(QdrantBase):
         sharding_method: types.ShardingMethod | None = None,
         strict_mode_config: types.StrictModeConfig | None = None,
         metadata: types.Payload | None = None,
-        encryption_config: types.CollectionEncryptionConfig | Mapping[str, Any] | str | None = None,
         payload: types.PayloadStorageParams | None = None,
         **kwargs: Any,
     ) -> bool:
-        # qdrant-sec and upstream assign different meanings to protobuf field 19.
-        # Send encryption configuration through the compatible REST contract.
-        if self._prefer_grpc and encryption_config is None:
+        if self._prefer_grpc:
             if isinstance(vectors_config, (models.VectorParams, dict)):
                 vectors_config = RestToGrpc.convert_vectors_config(vectors_config)
 
@@ -2178,9 +2132,6 @@ class QdrantRemote(QdrantBase):
         if isinstance(quantization_config, grpc.QuantizationConfig):
             quantization_config = GrpcToRest.convert_quantization_config(quantization_config)
 
-        if isinstance(encryption_config, str):
-            encryption_config = json.loads(encryption_config)
-
         create_collection_request = models.CreateCollection(
             vectors=vectors_config,
             shard_number=shard_number,
@@ -2195,7 +2146,6 @@ class QdrantRemote(QdrantBase):
             sharding_method=sharding_method,
             strict_mode_config=strict_mode_config,
             metadata=metadata,
-            encryption=encryption_config,
             payload=payload,
         )
 
@@ -2507,143 +2457,6 @@ class QdrantRemote(QdrantBase):
             timeout=timeout,
         ).result
         assert result is not None, "Delete field index returned None"
-        return result
-
-    def apply_crypto_migration_plan(
-        self,
-        collection_name: str,
-        plan: types.CryptoMigrationPlan,
-        timeout: int | None = None,
-        **kwargs: Any,
-    ) -> bool:
-        result: bool | None = self.http.collections_api.apply_crypto_migration_plan(
-            collection_name=collection_name,
-            timeout=timeout,
-            crypto_migration_plan=plan,
-        ).result
-        assert result is not None, "Apply crypto migration plan returned None"
-        return result
-
-    def run_payloads_for_crypto_migration(
-        self,
-        collection_name: str,
-        active_rk_id: str,
-        retired_rk_id: str | None = None,
-        dry_run: bool = False,
-        timeout: int | None = None,
-        **kwargs: Any,
-    ) -> types.RunPayloadCryptoMigrationResponse:
-        result: types.RunPayloadCryptoMigrationResponse | None = (
-            self.http.collections_api.run_payloads_for_crypto_migration(
-                collection_name=collection_name,
-                timeout=timeout,
-                run_payload_crypto_migration=models.RunPayloadCryptoMigration(
-                    active_rk_id=active_rk_id,
-                    retired_rk_id=retired_rk_id,
-                    dry_run=dry_run,
-                ),
-            ).result
-        )
-        assert result is not None, "Run payload crypto migration returned None"
-        return result
-
-    def export_payload_points(
-        self,
-        collection_name: str,
-        encrypted_payload: types.EncryptedPayloadReadMode,
-        scroll_filter: types.Filter | None = None,
-        limit: int = 10,
-        order_by: types.OrderBy | None = None,
-        offset: types.PointId | None = None,
-        consistency: types.ReadConsistency | None = None,
-        timeout: int | None = None,
-        shard_key_selector: types.ShardKeySelector | None = None,
-        **kwargs: Any,
-    ) -> tuple[list[types.Record], types.PointId | None]:
-        if isinstance(offset, grpc.PointId):
-            offset = GrpcToRest.convert_point_id(offset)
-        elif isinstance(offset, UUID):
-            offset = str(offset)
-        if isinstance(scroll_filter, grpc.Filter):
-            scroll_filter = GrpcToRest.convert_filter(scroll_filter)
-        if isinstance(order_by, grpc.OrderBy):
-            order_by = GrpcToRest.convert_order_by(order_by)
-
-        result: models.ScrollResult | None = self.http.points_api.export_payload_points(
-            collection_name=collection_name,
-            encrypted_payload=encrypted_payload,
-            consistency=consistency,
-            timeout=timeout,
-            scroll_request=models.ScrollRequest(
-                filter=scroll_filter,
-                limit=limit,
-                order_by=order_by,
-                offset=offset,
-                with_payload=None,
-                with_vector=False,
-                shard_key=shard_key_selector,
-            ),
-        ).result
-        assert result is not None, "Payload export returned None result"
-        return result.points, result.next_page_offset
-
-    def generate_runtime_resource_key(
-        self,
-        material: str,
-        wrapped_by: str,
-        rk_epoch: int,
-        scope: str,
-        dry_run: bool = False,
-        **kwargs: Any,
-    ) -> types.RuntimeResourceKeyGenerateResponse:
-        result: types.RuntimeResourceKeyGenerateResponse | None = (
-            self.http.service_api.generate_runtime_resource_key(
-                runtime_resource_key_generate_request=models.RuntimeResourceKeyGenerateRequest(
-                    material=material,
-                    wrapped_by=wrapped_by,
-                    rk_epoch=rk_epoch,
-                    scope=scope,
-                    dry_run=dry_run,
-                )
-            ).result
-        )
-        assert result is not None, "Generate runtime resource key returned None"
-        return result
-
-    def rewrap_runtime_resource_keys(
-        self,
-        old_wrapped_by: str,
-        new_wrapped_by: str,
-        dry_run: bool = False,
-        **kwargs: Any,
-    ) -> types.RuntimeResourceKeyRewrapResponse:
-        result: types.RuntimeResourceKeyRewrapResponse | None = (
-            self.http.service_api.rewrap_runtime_resource_keys(
-                runtime_resource_key_rewrap_request=models.RuntimeResourceKeyRewrapRequest(
-                    old_wrapped_by=old_wrapped_by,
-                    new_wrapped_by=new_wrapped_by,
-                    dry_run=dry_run,
-                )
-            ).result
-        )
-        assert result is not None, "Rewrap runtime resource keys returned None"
-        return result
-
-    def retire_runtime_resource_keys(
-        self,
-        materials: list[str],
-        target_state: str = "disabled",
-        **kwargs: Any,
-    ) -> types.RuntimeResourceKeyRetireResponse:
-        result: types.RuntimeResourceKeyRetireResponse | None = (
-            self.http.service_api.retire_runtime_resource_keys(
-                runtime_resource_key_retire_request=models.RuntimeResourceKeyRetireRequest(
-                    materials=materials,
-                    target_state=target_state,
-                )
-            ).result
-        )
-        assert result is not None, "Retire runtime resource keys returned None"
         return result
 
     def create_vector_name(
