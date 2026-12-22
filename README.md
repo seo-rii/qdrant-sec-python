@@ -9,21 +9,30 @@
 </p>
 
 <p align="center">
-    <b>Python Client library for the <a href="https://github.com/qdrant/qdrant">Qdrant</a> vector search engine.</b>
+    <b>Python client library for <a href="https://github.com/seo-rii/qdrant-sec">qdrant-sec</a> and the <a href="https://github.com/qdrant/qdrant">Qdrant</a> vector search engine.</b>
 </p>
 
 
 <p align=center>
-    <a href="https://pypi.org/project/qdrant-client/"><img src="https://badge.fury.io/py/qdrant-client.svg" alt="PyPI version" height="18"></a>
     <a href="https://api.qdrant.tech/"><img src="https://img.shields.io/badge/Docs-OpenAPI%203.0-success" alt="OpenAPI Docs"></a>
     <a href="https://github.com/qdrant/qdrant-client/blob/master/LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-success" alt="Apache 2.0 License"></a>
     <a href="https://qdrant.to/discord"><img src="https://img.shields.io/badge/Discord-Qdrant-5865F2.svg?logo=discord" alt="Discord"></a>
     <a href="https://qdrant.to/roadmap"><img src="https://img.shields.io/badge/Roadmap-2025-bc1439.svg" alt="Roadmap 2025"></a>
 </p>
 
-# Python Qdrant Client
+# qdrant-sec Python Client
 
-Client library and SDK for the [Qdrant](https://github.com/qdrant/qdrant) vector search engine.
+Client library for [qdrant-sec](https://github.com/seo-rii/qdrant-sec) v2 and for the
+[Qdrant](https://github.com/qdrant/qdrant) vector search engine. It is upstream `qdrant-client`
+**1.20.1** plus one package, `qdrant_client.sec`; the import path stays `qdrant_client`. Install
+this distribution instead of `qdrant-client`, since both provide the same Python package.
+
+| You talk to | Use |
+| --- | --- |
+| the secure API of qdrant-sec v2 (`/sec/v1`) | [`qdrant_client.sec`](#qdrant-sec-v2) |
+| ordinary collections through qdrant-sec (`/compat/qdrant`) | `QdrantClient`, see [below](#qdrantclient-through-qdrant-sec) |
+| Qdrant itself (1.19 to 1.21) | `QdrantClient`, as with `qdrant-client` |
+| a server of the discontinued qdrant-sec 1.x fork | [release 1.19.1.post0](#coming-from-119) of this client |
 
 Library contains type definitions for all Qdrant API and allows to make both Sync and Async requests.
 
@@ -34,8 +43,15 @@ See [QuickStart](https://qdrant.tech/documentation/quick-start/#create-collectio
 
 ## Installation
 
+```bash
+pip install git+https://github.com/seo-rii/qdrant-sec-python
 ```
-pip install qdrant-client
+
+`qdrant_client.sec` also needs the `qdrant_sec` module, the Python binding of the qdrant-sec Rust
+SDK. It is built from source, which needs a Rust toolchain:
+
+```bash
+pip install 'qdrant-sec @ git+https://github.com/seo-rii/qdrant-sec#subdirectory=crates/sec-client-py'
 ```
 
 ## Features
@@ -43,8 +59,160 @@ pip install qdrant-client
 - Type hints for all API methods
 - Local mode - use same API without running server
 - REST and gRPC support
+- Typed sync and async clients for every security profile of qdrant-sec v2
 - Minimal dependencies
 - Extensive Test Coverage
+
+## qdrant-sec v2
+
+qdrant-sec v2 is a service in front of an unmodified Qdrant. `SecClient` (and `AsyncSecClient`,
+with the same methods) speaks its API. Signatures, encryption, the private index and the recovery
+of interrupted operations are those of the Rust SDK; nothing of it is implemented again in Python.
+Everything the service returns is verified before you get it.
+
+```python
+from qdrant_client import models, sec
+
+client = sec.SecClient(
+    "https://sec.example.com",
+    tenant_id="acme",
+    token="...",
+    # Printed by `qdrant-sec admin gen-authority-key`. Everything is verified against it.
+    authority_key={"key_id": "authority-1", "alg": "ed25519", "public_key": "..."},
+    # Remembers the newest state of each collection, to notice a rollback.
+    head_freshness="/var/lib/myapp/sec-heads",
+)
+```
+
+The profile of a collection decides what is protected from whom:
+
+| Profile | Protection | Create, write, search |
+| --- | --- | --- |
+| `managed_payload` | `protected` text is encrypted at rest. The service holds the keys; vectors are plaintext in Qdrant | `create_managed_collection`, `upsert`, `search` |
+| `trusted_ckks` | vectors are encrypted at rest and searched as ciphertexts. The service holds the key and sees scores and hits | `create_trusted_ckks_collection`, `upsert` / `upsert_encrypted`, `search` / `search_batch` / `search_encrypted` |
+| `client_ckks_storage` | only the owner can read vectors and payloads. The service stores them and cannot search | `create_client_ckks_collection`, `upsert_encrypted`, `retrieve` |
+| `private_ann_ids_hidden`, `private_ann_ids_visible` | only the owner can read records, queries and hits. The service sees sizes, times and random-looking accesses | `create_private_collection`, then `bulk_build` and `search` of the `PrivateCollection` |
+
+Ids (except in private collections) and `public` fields are plaintext. What each profile does and
+does not protect against is in the
+[security model](https://github.com/seo-rii/qdrant-sec/blob/sec/docs/SECURITY_MODEL.md).
+
+### Encrypted payloads
+
+```python
+docs = client.create_managed_collection(
+    "docs", 384, models.Distance.COSINE, public_fields={"lang": "keyword", "year": "integer"}
+)
+client.upsert(
+    docs.collection_id,
+    [sec.SecRecord("doc-1", vector, protected={"body": "..."}, public={"lang": "ko", "year": 2024})],
+)
+result = client.search(
+    docs.collection_id,
+    query,
+    limit=5,
+    filter=models.Filter(
+        must=[models.FieldCondition(key="lang", match=models.MatchValue(value="ko"))]
+    ),
+    with_public=True,
+)
+records = client.retrieve(docs.collection_id, [h.id for h in result.hits], decrypt=True).records
+```
+
+Vectors can be lists or numpy arrays. Filters are Qdrant filters over the public fields; a
+condition that qdrant-sec cannot evaluate exactly raises `ValueError`. Methods take the collection
+id, not the display name. `managed_payload` is searched in Qdrant, which follows the writes with a
+short delay; `result.revision` tells which write a result includes. `retrieve` and the other
+profiles are always up to date.
+
+### Private search
+
+```python
+owner = sec.OwnerKeys.generate("owner-sign-1", "owner-data-1", 1, "owner.key")  # later: load()
+
+with client.create_private_collection(
+    owner, "private-docs", 384, "cosine", capacity=10_000, state_dir="private-docs.state",
+    max_payload_bytes=1024,
+) as private:
+    private.bulk_build(sec.SecRecord(id, vector, payload=text.encode()) for id, vector, text in docs)
+    hits = private.search(query, limit=10)
+
+with client.open_private_collection(owner, collection_id, state_dir="private-docs.state") as private:
+    ...
+```
+
+Back up the key file and the state directory: without them nobody can read the collection again.
+See the [recovery guide](https://github.com/seo-rii/qdrant-sec/blob/sec/docs/RECOVERY.md).
+
+### Vectors encrypted at the client
+
+Local CKKS encryption runs the `openfhe-ckks-worker` executable of qdrant-sec, pinned by its digest.
+
+```python
+info = client.create_trusted_ckks_collection("ckks-docs", 384, "cosine", owner=owner)
+encryptor = client.ckks_encryptor(worker_path, worker_sha256, info.collection_id, work_dir="ckks-public")
+client.upsert_encrypted(info.collection_id, records, owner=owner, encryptor=encryptor)
+client.search_encrypted(info.collection_id, query, 10, owner=owner, encryptor=encryptor)
+```
+
+For `client_ckks_storage` the owner makes the context: `openfhe-ckks-worker keygen`, then
+`sec.ClientCkksContext.load(key_dir)` and `sec.LocalCkksEncryptor.start(...)`.
+
+### Errors, retries, exports
+
+Every failure is a `sec.SecError` with a stable `code` and a `message`. Requests are retried under
+the same request id and applied at most once. If the outcome stays unknown (`OUTCOME_PENDING`,
+`UNAVAILABLE`), ask `client.get_operation(request_id)`.
+
+```python
+with client.export_pages(info.collection_id) as pages:
+    for items in pages:
+        store(items)
+# Only now is the export known to be complete and exactly what the service signed.
+```
+
+`client.raw` is the `qdrant_sec.Client` underneath, for requests in wire form.
+
+### `QdrantClient` through qdrant-sec
+
+The service can also stand in front of ordinary Qdrant collections (`[compat] passthrough`), each
+tenant in a namespace of its own, and answers queries and reads of `managed_payload` collections by
+their display name:
+
+```python
+client = QdrantClient(
+    url="https://sec.example.com/compat/qdrant",
+    auth_token_provider=lambda: token,  # sent as a bearer token; `api_key` is not accepted
+    check_compatibility=False,          # the proxy has no version route
+)
+```
+
+It is REST only and forwards an allowlist: collections, payload indexes, upsert, retrieve,
+`query_points`, scroll, count, delete and payload changes. Anything else (batch and group queries,
+facets, snapshots, cluster operations, ...) fails with `UNSUPPORTED_CAPABILITY`.
+
+### Coming from 1.19
+
+qdrant-sec v2 does not serve the protocols of the 1.x server fork, so this release does not have
+them any more. `1.19.1.post0` still does, for servers that were not migrated yet:
+
+```bash
+pip install git+https://github.com/seo-rii/qdrant-sec-python@013e7cbb42905697ac499aaadaccf2c5a896632d
+```
+
+| 1.19.1.post0 | Now |
+| --- | --- |
+| `create_collection(encryption_config=...)` | `SecClient.create_managed_collection`, `create_trusted_ckks_collection` |
+| `qdrant_client.crypto` CKKS query envelopes | `SecClient.search_encrypted` on `trusted_ckks`, whose key the service holds. v2 has no server-side search under a key that only the client holds |
+| `qdrant_client.crypto` client payload envelopes | `SecRecord(payload=...)` with `upsert_encrypted`, or `sec.PayloadSealer` |
+| `http.private_api`, `grpc_private_hnsw_oram`, `grpc_private_result_oram` | `SecClient.create_private_collection` |
+| `export_payload_points`, crypto manifests | `SecClient.export`, `get_collection` |
+| crypto migrations, runtime resource keys, key wrapping | `SecClient.rotate_key`; keys are part of the service's configuration |
+| blind indexes | none; use public fields |
+
+Existing data is moved with `qdrant-sec-migrate`. The
+[migration guide](https://github.com/seo-rii/qdrant-sec/blob/sec/docs/MIGRATION.md) (Korean) also
+says which collections have to stay on a 1.x server.
 
 ## Local mode
 
