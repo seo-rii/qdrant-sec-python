@@ -7,7 +7,7 @@ permissions:
 
 env:
   # The qdrant-sec revision whose service and Python binding are tested.
-  QDRANT_SEC_REF: 114cf2207987c7673b5b4cb44a4ea0b6b26d07fd
+  QDRANT_SEC_REF: e1d2a710bbd75d7eb12180253966b8d203324284
   QDRANT_SEC_RUST: 1.97.0
 
 jobs:

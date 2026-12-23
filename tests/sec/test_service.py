@@ -2,6 +2,8 @@
 
 import asyncio
 import math
+import threading
+import time
 
 import numpy as np
 import pytest
@@ -261,6 +263,49 @@ def test_client_ckks_storage(service, owner, worker, tmp_path):
     stranger = sec.SecClient(**service.options(owner_keys=[other]))
     with pytest.raises(sec.SecError):
         stranger.retrieve(cid, ["a"])
+
+
+@pytest.mark.parametrize("cancel_after_start", [False, True])
+def test_cancelled_async_export_is_given_up(service, monkeypatch, cancel_after_start):
+    client = sec.AsyncSecClient(**service.options())
+    started, go_on = threading.Event(), threading.Event()
+    exports = []
+    export_pages = sec.SecClient.export_pages
+
+    def slow(self, *args, **kwargs):
+        if not cancel_after_start:
+            started.set()
+            assert go_on.wait(30)
+        exports.append(export_pages(self, *args, **kwargs))
+        return exports[-1]
+
+    monkeypatch.setattr(sec.SecClient, "export_pages", slow)
+
+    async def run():
+        info = await client.create_managed_collection("cancelled", 4, "cosine")
+        cid = info.collection_id
+        await client.upsert(cid, [sec.SecRecord("a", [1.0, 0.0, 0.0, 0.0])])
+        task = asyncio.create_task(client.export_pages(cid).__aenter__())
+        if cancel_after_start:
+            # The thread is done, but the task has not seen it yet.
+            await asyncio.sleep(0)
+            while not exports:
+                time.sleep(0.01)
+            time.sleep(0.2)
+        else:
+            assert await asyncio.to_thread(started.wait, 30)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        go_on.set()
+        deadline = time.monotonic() + 30
+        while not exports or (
+            (await client.get_export(cid, exports[0].export_id)).status != "aborted"
+        ):
+            assert time.monotonic() < deadline, "the export is still running"
+            await asyncio.sleep(0.02)
+
+    asyncio.run(run())
 
 
 def test_async_client(service, owner, tmp_path):

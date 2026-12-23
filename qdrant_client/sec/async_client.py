@@ -1,6 +1,7 @@
 """Asyncio client of the qdrant-sec v2 service."""
 
 import asyncio
+import threading
 from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from types import TracebackType
 from typing import Any
@@ -431,12 +432,33 @@ class AsyncExportPages:
             yield items
 
     async def __aenter__(self) -> "AsyncExportPages":
-        self._pages = await asyncio.to_thread(
-            self._client.export_pages,
-            self._collection_id,
-            revision=self._revision,
-            request_id=self._request_id,
-        )
+        # A cancelled start goes on in its thread. Whoever comes second, the thread or the
+        # cancellation, gives the export up: it would keep a private collection frozen.
+        lock = threading.Lock()
+        cancelled = False
+        started: ExportPages | None = None
+
+        def start() -> ExportPages:
+            nonlocal started
+            pages = self._client.export_pages(
+                self._collection_id, revision=self._revision, request_id=self._request_id
+            )
+            with lock:
+                started = pages
+                give_up = cancelled
+            if give_up:
+                _give_up(pages)
+            return pages
+
+        try:
+            self._pages = await asyncio.to_thread(start)
+        except asyncio.CancelledError:
+            with lock:
+                cancelled = True
+                pages = started
+            if pages is not None:
+                asyncio.get_running_loop().run_in_executor(None, _give_up, pages)
+            raise
         return self
 
     async def __aexit__(
@@ -446,6 +468,13 @@ class AsyncExportPages:
         traceback: TracebackType | None,
     ) -> None:
         await asyncio.to_thread(self._entered().__exit__, exc_type, exc, traceback)
+
+
+def _give_up(pages: ExportPages) -> None:
+    try:
+        pages.abort()
+    except binding.SecError:
+        pass  # The lease of the export runs out by itself.
 
 
 class AsyncPrivateCollection:
