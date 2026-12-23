@@ -1,14 +1,46 @@
-name: qdrant-sec protocols
+name: qdrant-sec
 
 on: [push, pull_request]
 
 permissions:
   contents: read
 
+env:
+  # The qdrant-sec revision whose service and Python binding are tested.
+  QDRANT_SEC_REF: e1d2a710bbd75d7eb12180253966b8d203324284
+  QDRANT_SEC_RUST: 1.97.0
+
 jobs:
-  protocols:
-    runs-on: ubuntu-latest
+  build:
+    name: qdrant-sec service and Python binding
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: seo-rii/qdrant-sec
+          ref: ${{ env.QDRANT_SEC_REF }}
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - run: rustup toolchain install "$QDRANT_SEC_RUST" --profile minimal && rustup default "$QDRANT_SEC_RUST"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --release --locked -p sec-service --bin qdrant-sec
+      - run: python -m pip wheel --no-deps -w dist ./crates/sec-client-py
+      - run: cp target/release/qdrant-sec dist/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qdrant-sec
+          path: dist/
+
+  test:
+    name: Python ${{ matrix.python }}, ${{ matrix.pydantic }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     strategy:
+      fail-fast: false
       matrix:
         include:
           - python: '3.10'
@@ -20,16 +52,31 @@ jobs:
           - python: '3.14'
             pydantic: 'pydantic>=2.12,<3'
             protobuf: 'protobuf>=6.31'
+    services:
+      qdrant:
+        image: qdrant/qdrant:v1.20.2
+        ports: ['6333:6333']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ matrix.python }}
-      - name: Install client and protocol test dependencies
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: qdrant-sec
+          path: qdrant-sec-dist/
+      - name: Install the client, the binding and the test dependencies
         run: >-
-          python -m pip install '.[crypto]' pytest pytest-asyncio pytest-timeout pytest-mock
+          python -m pip install . qdrant-sec-dist/*.whl
+          pytest pytest-asyncio pytest-timeout
           '${{ matrix.pydantic }}' '${{ matrix.protobuf }}'
-      - name: Verify server fixtures and sync/async transports
-        run: >-
-          python -m pytest -q tests/crypto tests/http tests/conversions
-          tests/test_qdrant_sec_client.py tests/test_private_grpc.py --timeout=60
+      # Without an OpenFHE worker the tests of the CKKS profiles are skipped here. qdrant-sec's own
+      # integration job runs those profiles through the same binding.
+      - name: Test against the service
+        env:
+          QDRANT_SEC_REQUIRED: service,qdrant
+          QDRANT_SEC_QDRANT_URL: http://127.0.0.1:6333
+        run: |
+          chmod +x qdrant-sec-dist/qdrant-sec
+          export QDRANT_SEC_BIN="$PWD/qdrant-sec-dist/qdrant-sec"
+          python -m pytest -q tests/sec --timeout=120

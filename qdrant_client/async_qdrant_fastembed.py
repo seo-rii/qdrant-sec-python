@@ -108,7 +108,7 @@ class AsyncQdrantFastembedMixin(AsyncQdrantBase):
         Raises:
             ValueError: If sparse model name is passed or model is not found in the supported models.
         """
-        embeddings_size, _ = self._get_model_params(model_name=model_name)
+        (embeddings_size, _) = self._get_model_params(model_name=model_name)
         return embeddings_size
 
     @classmethod
@@ -118,7 +118,6 @@ class AsyncQdrantFastembedMixin(AsyncQdrantBase):
         | list[float]
         | list[list[float]]
         | types.SparseVector
-        | types.CkksEncryptedQueryVector
         | types.Query
         | types.NumpyArray
         | models.Document
@@ -139,7 +138,7 @@ class AsyncQdrantFastembedMixin(AsyncQdrantBase):
         """
         if isinstance(query, get_args(types.Query)):
             return query
-        if isinstance(query, (types.SparseVector, types.CkksEncryptedQueryVector)):
+        if isinstance(query, types.SparseVector):
             return models.NearestQuery(nearest=query)
         if isinstance(query, np.ndarray):
             return models.NearestQuery(nearest=query.tolist())

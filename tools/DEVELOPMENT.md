@@ -34,30 +34,30 @@ For fixes:
 * [ ] Write new tests, if required
 * [ ] Create PR into parent branch
 
-## qdrant-sec protocol maintenance
+## Maintaining the fork
 
-The checked-in `qdrant_client/proto` directory is an overlay of upstream Qdrant
-and qdrant-sec public protocols. Regenerate it with
-`PYTHON_BIN=python3.12 bash tools/generate_grpc_client.sh`; the pinned compiler
-supports Python 3.10–3.12. Review server schema changes before editing this
-input. Do not copy the server's entire schema over the overlay: upstream
-`CreateCollection.payload` and qdrant-sec `encryption_json` both use field 19.
-Encrypted collection creation therefore uses REST.
+This repository is upstream `qdrant-client` plus `qdrant_client/sec`, `tests/sec`, the workflow
+`qdrant-sec-tests.yml`, the README, the package metadata and one fix in `conversions/conversion.py` for
+Pydantic 1 (shard key placements). Nothing else differs, so that an upstream release can be merged
+as it is:
 
-The REST generator checks for security extensions before replacing any files
-and preserves the manually maintained `sec_models.py` and `private_api.py`.
-The server's published OpenAPI currently omits administrative and V2 protocols;
-an incomplete generated client is rejected instead of overwriting the working
-client. Maintain those contracts against committed Rust handlers and fixtures.
+* [ ] `git merge v1.x.y` of https://github.com/qdrant/qdrant-client. Only `name`, `version` and the
+  other metadata in `pyproject.toml` conflict; the version is `1.x.y.post0`.
+* [ ] `importlib.metadata.version("qdrant-client")` is `"qdrant-sec-python"` here, also in new code.
+* [ ] Do not change generated or upstream files for qdrant-sec.
 
-Run the independent security protocol checks with:
+`qdrant_client/sec` only gives types and Python conventions to the `qdrant_sec` binding
+(`crates/sec-client-py` of [qdrant-sec](https://github.com/seo-rii/qdrant-sec)). Protocol, crypto and
+recovery belong into the Rust SDK. `AsyncSecClient` is written by hand; a test compares it with
+`SecClient`.
 
 ```bash
-python -m pip install -e '.[crypto]' pytest pytest-asyncio pytest-timeout pytest-mock
-python -m pytest -q tests/crypto tests/http tests/conversions tests/test_qdrant_sec_client.py tests/test_private_grpc.py
+# In a checkout of qdrant-sec
+cargo build --release --locked -p sec-service --bin qdrant-sec
+# Here
+pip install -e . ../qdrant-sec/crates/sec-client-py pytest pytest-asyncio pytest-timeout
+QDRANT_SEC_BIN=../qdrant-sec/target/release/qdrant-sec python -m pytest tests/sec
 ```
 
-The protocol CI also tests Pydantic 1 with protobuf 3.20 and current Pydantic 2.
-Mocks and published vectors verify the wire formats without a live server or
-OpenFHE installation; deployment-specific ORAM state/proof workflows and a real
-OpenFHE bridge require separate integration testing.
+`tests/sec/conftest.py` lists the variables that add the CKKS profiles and the Qdrant proxy. After
+a change of the API of the service, update `QDRANT_SEC_REF` in the workflow.

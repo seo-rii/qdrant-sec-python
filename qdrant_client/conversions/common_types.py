@@ -1,9 +1,7 @@
-import sys
-
 import numpy as np
 import numpy.typing as npt
 
-from typing import Union, get_args, Sequence, TypeAlias
+from typing import Literal, Union, get_args, Sequence, TypeAlias
 from uuid import UUID
 
 from qdrant_client import grpc
@@ -50,8 +48,6 @@ VectorsConfigDiff: TypeAlias = rest.VectorsConfigDiff | grpc.VectorsConfigDiff
 QuantizationConfigDiff: TypeAlias = rest.QuantizationConfigDiff | grpc.QuantizationConfigDiff
 OptimizersConfigDiff: TypeAlias = rest.OptimizersConfigDiff | grpc.OptimizersConfigDiff
 CollectionParamsDiff: TypeAlias = rest.CollectionParamsDiff | grpc.CollectionParamsDiff
-CollectionEncryptionConfig: TypeAlias = rest.CollectionEncryptionConfig
-EncryptedPayloadReadMode: TypeAlias = rest.EncryptedPayloadReadMode
 WalConfigDiff: TypeAlias = rest.WalConfigDiff | grpc.WalConfigDiff
 QuantizationConfig: TypeAlias = rest.QuantizationConfig | grpc.QuantizationConfig
 PointId: TypeAlias = int | str | UUID | grpc.PointId
@@ -84,14 +80,8 @@ UpdateResult: TypeAlias = rest.UpdateResult
 Record: TypeAlias = rest.Record
 CollectionsResponse: TypeAlias = rest.CollectionsResponse
 CollectionInfo: TypeAlias = rest.CollectionInfo
-CollectionCryptoManifestResponse: TypeAlias = rest.CollectionCryptoManifestResponse
-CryptoMigrationPlan: TypeAlias = rest.CryptoMigrationPlan
-RunPayloadCryptoMigrationResponse: TypeAlias = rest.RunPayloadCryptoMigrationResponse
 CountResult: TypeAlias = rest.CountResult
 SnapshotDescription: TypeAlias = rest.SnapshotDescription
-SnapshotEncryptedPayloadExportMode: TypeAlias = rest.SnapshotEncryptedPayloadExportMode
-NamedVector: TypeAlias = rest.NamedVector
-NamedSparseVector: TypeAlias = rest.NamedSparseVector
 SparseVector: TypeAlias = rest.SparseVector
 PointVectors: TypeAlias = rest.PointVectors
 Vector: TypeAlias = rest.Vector
@@ -102,6 +92,7 @@ SparseVectorParams: TypeAlias = rest.SparseVectorParams
 VectorNameConfig: TypeAlias = rest.VectorNameConfig
 SnapshotPriority: TypeAlias = rest.SnapshotPriority
 PayloadStorageParams: TypeAlias = rest.PayloadStorageParams
+IdTrackerParams: TypeAlias = rest.IdTrackerParams
 CollectionsAliasesResponse: TypeAlias = rest.CollectionsAliasesResponse
 UpdateOperation: TypeAlias = rest.UpdateOperation
 Query: TypeAlias = rest.Query
@@ -109,7 +100,6 @@ Prefetch: TypeAlias = rest.Prefetch
 Document: TypeAlias = rest.Document
 Image: TypeAlias = rest.Image
 InferenceObject: TypeAlias = rest.InferenceObject
-CkksEncryptedQueryVector: TypeAlias = rest.CkksEncryptedQueryVector
 StrictModeConfig: TypeAlias = rest.StrictModeConfig
 UpdateMode: TypeAlias = rest.UpdateMode
 
@@ -134,15 +124,13 @@ SearchMatrixPairsResponse: TypeAlias = rest.SearchMatrixPairsResponse
 SearchMatrixPair: TypeAlias = rest.SearchMatrixPair
 
 VersionInfo: TypeAlias = rest.VersionInfo
-RuntimeResourceKeyGenerateResponse: TypeAlias = rest.RuntimeResourceKeyGenerateResponse
-RuntimeResourceKeyRewrapResponse: TypeAlias = rest.RuntimeResourceKeyRewrapResponse
-RuntimeResourceKeyRetireResponse: TypeAlias = rest.RuntimeResourceKeyRetireResponse
 
 ReplicaState: TypeAlias = rest.ReplicaState
 ClusterOperations: TypeAlias = rest.ClusterOperations
 ClusterStatus: TypeAlias = rest.ClusterStatus
 CollectionClusterInfo: TypeAlias = rest.CollectionClusterInfo
 OptimizationsResponse: TypeAlias = rest.OptimizationsResponse
+OptimizationsWith: TypeAlias = Literal["queued", "completed", "idle_segments"]
 ShardKeysResponse: TypeAlias = rest.ShardKeysResponse
 DistributedTelemetryData: TypeAlias = rest.DistributedTelemetryData
 

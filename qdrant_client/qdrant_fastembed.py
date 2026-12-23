@@ -113,7 +113,6 @@ class QdrantFastembedMixin(QdrantBase):
         | list[float]
         | list[list[float]]
         | types.SparseVector
-        | types.CkksEncryptedQueryVector
         | types.Query
         | types.NumpyArray
         | models.Document
@@ -135,7 +134,7 @@ class QdrantFastembedMixin(QdrantBase):
         if isinstance(query, get_args(types.Query)):
             return query
 
-        if isinstance(query, (types.SparseVector, types.CkksEncryptedQueryVector)):
+        if isinstance(query, types.SparseVector):
             return models.NearestQuery(nearest=query)
 
         if isinstance(query, np.ndarray):

@@ -13,6 +13,7 @@ import numpy as np
 from qdrant_client import grpc as grpc
 from qdrant_client.client_base import QdrantBase
 from qdrant_client.common.client_warnings import show_warning_once
+from qdrant_client.common.validation import require_length, vectors_length
 from qdrant_client.conversions import common_types as types
 from qdrant_client.embed.type_inspector import Inspector
 from qdrant_client.http import ApiClient, SyncApis
@@ -52,6 +53,8 @@ class QdrantClient(QdrantFastembedMixin):
         url: either host or str of "Optional[scheme], host, Optional[port], Optional[prefix]".
             Default: `None`
         port: Port of the REST API interface. Default: 6333
+            Also used when `url` has no port. Set to `None` to use the scheme's default port
+            (80 for http, 443 for https), for example behind a reverse proxy.
         grpc_port: Port of the gRPC interface. Default: 6334
         prefer_grpc: If `true` - use gPRC interface whenever possible in custom methods.
         https: If `true` - use HTTPS(SSL) protocol. Default: `None`
@@ -202,20 +205,6 @@ class QdrantClient(QdrantFastembedMixin):
         raise NotImplementedError(f"gRPC client is not supported for {type(self._client)}")
 
     @property
-    def grpc_private_hnsw_oram(self) -> grpc.PrivateHnswOramStub:
-        """Raw qdrant-sec private HNSW ORAM service using this client's gRPC settings."""
-        if isinstance(self._client, QdrantRemote):
-            return self._client.grpc_private_hnsw_oram
-        raise NotImplementedError(f"gRPC client is not supported for {type(self._client)}")
-
-    @property
-    def grpc_private_result_oram(self) -> grpc.PrivateResultOramStub:
-        """Raw qdrant-sec private result ORAM service using this client's gRPC settings."""
-        if isinstance(self._client, QdrantRemote):
-            return self._client.grpc_private_result_oram
-        raise NotImplementedError(f"gRPC client is not supported for {type(self._client)}")
-
-    @property
     def http(self) -> SyncApis[ApiClient]:
         """REST Client
 
@@ -287,7 +276,6 @@ class QdrantClient(QdrantFastembedMixin):
         | list[float]
         | list[list[float]]
         | types.SparseVector
-        | types.CkksEncryptedQueryVector
         | types.Query
         | types.NumpyArray
         | types.Document
@@ -320,7 +308,6 @@ class QdrantClient(QdrantFastembedMixin):
                 - If `list[float]` - use as a dense vector for nearest search.
                 - If `list[list[float]]` - use as a multi-vector for nearest search.
                 - If `SparseVector` - use as a sparse vector for nearest search.
-                - If `CkksEncryptedQueryVector` - use as an encrypted vector for nearest search.
                 - If `Query` - use as a query for specific search type.
                 - If `NumpyArray` - use as a dense vector for nearest search.
                 - If `Document` - infer vector from the document text and use it for nearest search (requires `fastembed` package installed).
@@ -463,7 +450,6 @@ class QdrantClient(QdrantFastembedMixin):
         | list[float]
         | list[list[float]]
         | types.SparseVector
-        | types.CkksEncryptedQueryVector
         | types.Query
         | types.NumpyArray
         | types.Document
@@ -497,7 +483,6 @@ class QdrantClient(QdrantFastembedMixin):
                 - If `list[float]` - use as a dense vector for nearest search.
                 - If `list[list[float]]` - use as a multi-vector for nearest search.
                 - If `SparseVector` - use as a sparse vector for nearest search.
-                - If `CkksEncryptedQueryVector` - use as an encrypted vector for nearest search.
                 - If `Query` - use as a query for specific search type.
                 - If `NumpyArray` - use as a dense vector for nearest search.
                 - If `Document` - infer vector from the document text and use it for nearest search (requires `fastembed` package installed).
@@ -1607,16 +1592,6 @@ class QdrantClient(QdrantFastembedMixin):
 
         return self._client.get_collection(collection_name=collection_name, **kwargs)
 
-    def get_collection_crypto_manifest(
-        self, collection_name: str, **kwargs: Any
-    ) -> types.CollectionCryptoManifestResponse:
-        """Get qdrant-sec crypto manifest for a collection."""
-        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
-
-        return self._client.get_collection_crypto_manifest(
-            collection_name=collection_name, **kwargs
-        )
-
     def collection_exists(self, collection_name: str, **kwargs: Any) -> bool:
         """Check whether collection already exists
 
@@ -1729,8 +1704,8 @@ class QdrantClient(QdrantFastembedMixin):
         timeout: int | None = None,
         strict_mode_config: types.StrictModeConfig | None = None,
         metadata: types.Payload | None = None,
-        encryption_config: types.CollectionEncryptionConfig | Mapping[str, Any] | str | None = None,
         payload: types.PayloadStorageParams | None = None,
+        id_tracker: types.IdTrackerParams | None = None,
         **kwargs: Any,
     ) -> bool:
         """Create empty collection with given parameters
@@ -1744,7 +1719,8 @@ class QdrantClient(QdrantFastembedMixin):
             sparse_vectors_config:
                 Configuration of the sparse vector storage.
                 The service will create a sparse vector storage for each key in the dict.
-            shard_number: Number of shards in collection. Default is 1, minimum is 1.
+            shard_number: Number of shards in collection. If not specified, selected automatically.
+                Minimum is 1.
             sharding_method:
                 Defines strategy for shard creation.
                 Option `auto` (default) creates defined number of shards automatically.
@@ -1777,10 +1753,12 @@ class QdrantClient(QdrantFastembedMixin):
                 If timeout is reached - request will return with service error.
             strict_mode_config: Configure limitations for the collection, such as max size, rate limits, etc.
             metadata: Arbitrary JSON-like metadata for the collection
-            encryption_config: qdrant-sec collection encryption rules. Secret key material is not stored here.
             payload:
                 Configuration of the payload storage, e.g. the memory placement of the payload.
                 Overrides the deprecated `on_disk_payload` flag if both are set.
+            id_tracker:
+                Configuration of the point id tracker, e.g. the memory placement of the mapping
+                of point ids in indexed segments.
 
         Returns:
             Operation result
@@ -1803,8 +1781,8 @@ class QdrantClient(QdrantFastembedMixin):
             sparse_vectors_config=sparse_vectors_config,
             strict_mode_config=strict_mode_config,
             metadata=metadata,
-            encryption_config=encryption_config,
             payload=payload,
+            id_tracker=id_tracker,
             **kwargs,
         )
 
@@ -1828,6 +1806,7 @@ class QdrantClient(QdrantFastembedMixin):
         strict_mode_config: types.StrictModeConfig | None = None,
         metadata: types.Payload | None = None,
         payload: types.PayloadStorageParams | None = None,
+        id_tracker: types.IdTrackerParams | None = None,
         **kwargs: Any,
     ) -> bool:
         """Delete and create empty collection with given parameters
@@ -1841,7 +1820,8 @@ class QdrantClient(QdrantFastembedMixin):
             sparse_vectors_config:
                 Configuration of the sparse vector storage.
                 The service will create a sparse vector storage for each key in the dict.
-            shard_number: Number of shards in collection. Default is 1, minimum is 1.
+            shard_number: Number of shards in collection. If not specified, selected automatically.
+                Minimum is 1.
             sharding_method:
                 Defines strategy for shard creation.
                 Option `auto` (default) creates defined number of shards automatically.
@@ -1877,6 +1857,9 @@ class QdrantClient(QdrantFastembedMixin):
             payload:
                 Configuration of the payload storage, e.g. the memory placement of the payload.
                 Overrides the deprecated `on_disk_payload` flag if both are set.
+            id_tracker:
+                Configuration of the point id tracker, e.g. the memory placement of the mapping
+                of point ids in indexed segments.
 
         Returns:
             Operation result
@@ -1907,6 +1890,7 @@ class QdrantClient(QdrantFastembedMixin):
             strict_mode_config=strict_mode_config,
             metadata=metadata,
             payload=payload,
+            id_tracker=id_tracker,
             **kwargs,
         )
 
@@ -1932,10 +1916,10 @@ class QdrantClient(QdrantFastembedMixin):
             collection_name:  Name of the collection to upload to
             points: Iterator over points to upload
             batch_size: How many vectors upload per-request, Default: 64
-            parallel: Number of parallel processes of upload
-            method: Start method for parallel processes, Default: forkserver
+            parallel: Number of parallel processes of upload, 0 means all available cores
+            method: Start method for parallel processes, Default: forkserver, spawn on macOS
             max_retries: maximum number of retries in case of a failure
-                during the upload of a batch
+                during the upload of a batch, 0 means a single attempt without retries
             wait:
                 Await for the results to be applied on the server side.
                 If `true`, each update request will explicitly wait for the confirmation of completion. Might be slower.
@@ -2011,10 +1995,10 @@ class QdrantClient(QdrantFastembedMixin):
             payload: Iterable of vectors payload, Optional, Default: None
             ids: Iterable of custom vectors ids, Optional, Default: None
             batch_size: How many vectors upload per-request, Default: 64
-            parallel: Number of parallel processes of upload
-            method: Start method for parallel processes, Default: forkserver
+            parallel: Number of parallel processes of upload, 0 means all available cores
+            method: Start method for parallel processes, Default: forkserver, spawn on macOS
             max_retries: maximum number of retries in case of a failure
-                during the upload of a batch
+                during the upload of a batch, 0 means a single attempt without retries
             wait:
                 Await for the results to be applied on the server side.
                 If `true`, each update request will explicitly wait for the confirmation of completion. Might be slower.
@@ -2032,6 +2016,12 @@ class QdrantClient(QdrantFastembedMixin):
                 yield from iterable
 
         assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
+
+        # a generator of vectors has no length, then ids or payload ending first end the upload
+        num_vectors = vectors_length(vectors)
+        if num_vectors is not None:
+            ids = require_length(ids, num_vectors, "ids")
+            payload = require_length(payload, num_vectors, "payload")
 
         if not self.cloud_inference:
             if not isinstance(vectors, dict) and not isinstance(vectors, np.ndarray):
@@ -2155,23 +2145,6 @@ class QdrantClient(QdrantFastembedMixin):
             **kwargs,
         )
 
-    def apply_crypto_migration_plan(
-        self,
-        collection_name: str,
-        plan: types.CryptoMigrationPlan,
-        timeout: int | None = None,
-        **kwargs: Any,
-    ) -> bool:
-        """Apply qdrant-sec collection crypto migration plan."""
-        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
-
-        return self._client.apply_crypto_migration_plan(
-            collection_name=collection_name,
-            plan=plan,
-            timeout=timeout,
-            **kwargs,
-        )
-
     def create_vector_name(
         self,
         collection_name: str,
@@ -2217,27 +2190,6 @@ class QdrantClient(QdrantFastembedMixin):
             **kwargs,
         )
 
-    def run_payloads_for_crypto_migration(
-        self,
-        collection_name: str,
-        active_rk_id: str,
-        retired_rk_id: str | None = None,
-        dry_run: bool = False,
-        timeout: int | None = None,
-        **kwargs: Any,
-    ) -> types.RunPayloadCryptoMigrationResponse:
-        """Run qdrant-sec payload rewrite for collection crypto migration."""
-        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
-
-        return self._client.run_payloads_for_crypto_migration(
-            collection_name=collection_name,
-            active_rk_id=active_rk_id,
-            retired_rk_id=retired_rk_id,
-            dry_run=dry_run,
-            timeout=timeout,
-            **kwargs,
-        )
-
     def delete_vector_name(
         self,
         collection_name: str,
@@ -2279,89 +2231,6 @@ class QdrantClient(QdrantFastembedMixin):
             timeout=timeout,
             **kwargs,
         )
-
-    def export_payload_points(
-        self,
-        collection_name: str,
-        encrypted_payload: types.EncryptedPayloadReadMode,
-        scroll_filter: types.Filter | None = None,
-        limit: int = 10,
-        order_by: types.OrderBy | None = None,
-        offset: types.PointId | None = None,
-        consistency: types.ReadConsistency | None = None,
-        timeout: int | None = None,
-        shard_key_selector: types.ShardKeySelector | None = None,
-        **kwargs: Any,
-    ) -> tuple[list[types.Record], types.PointId | None]:
-        """Export payloads with an explicit qdrant-sec encrypted payload read policy."""
-        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
-
-        return self._client.export_payload_points(
-            collection_name=collection_name,
-            encrypted_payload=encrypted_payload,
-            scroll_filter=scroll_filter,
-            limit=limit,
-            order_by=order_by,
-            offset=offset,
-            consistency=consistency,
-            timeout=timeout,
-            shard_key_selector=shard_key_selector,
-            **kwargs,
-        )
-
-    def generate_runtime_resource_key(
-        self,
-        material: str,
-        wrapped_by: str,
-        rk_epoch: int,
-        scope: str,
-        dry_run: bool = False,
-        **kwargs: Any,
-    ) -> types.RuntimeResourceKeyGenerateResponse:
-        """Generate qdrant-sec runtime resource-key material patch."""
-        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
-
-        return self._client.generate_runtime_resource_key(
-            material=material,
-            wrapped_by=wrapped_by,
-            rk_epoch=rk_epoch,
-            scope=scope,
-            dry_run=dry_run,
-            **kwargs,
-        )
-
-    def rewrap_runtime_resource_keys(
-        self,
-        old_wrapped_by: str,
-        new_wrapped_by: str,
-        dry_run: bool = False,
-        **kwargs: Any,
-    ) -> types.RuntimeResourceKeyRewrapResponse:
-        """Rewrap qdrant-sec runtime resource-key material patches."""
-        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
-
-        return self._client.rewrap_runtime_resource_keys(
-            old_wrapped_by=old_wrapped_by,
-            new_wrapped_by=new_wrapped_by,
-            dry_run=dry_run,
-            **kwargs,
-        )
-
-    def retire_runtime_resource_keys(
-        self,
-        materials: list[str],
-        target_state: str = "disabled",
-        **kwargs: Any,
-    ) -> types.RuntimeResourceKeyRetireResponse:
-        """Retire qdrant-sec runtime resource-key material patches."""
-        assert len(kwargs) == 0, f"Unknown arguments: {list(kwargs.keys())}"
-
-        return self._client.retire_runtime_resource_keys(
-            materials=materials,
-            target_state=target_state,
-            **kwargs,
-        )
-
 
     def list_snapshots(
         self, collection_name: str, **kwargs: Any
@@ -2657,7 +2526,8 @@ class QdrantClient(QdrantFastembedMixin):
         Args:
             dest_client: Destination Qdrant instance either in local or remote mode
             collection_names: List of collection names to migrate. If None - migrate all collections
-            batch_size: Batch size to be in scroll and upsert operations during migration
+            batch_size: Scroll page size during migration, must be positive. Points are uploaded in
+                batches of 64, the `upload_points` default
             recreate_on_collision: If True - recreate collection on destination if it already exists, otherwise
                 raise ValueError exception
         """
@@ -2809,13 +2679,19 @@ class QdrantClient(QdrantFastembedMixin):
         self,
         collection_name: str,
         completed_limit: int | None = None,
+        with_: types.OptimizationsWith | Sequence[types.OptimizationsWith] | None = None,
         **kwargs: Any,
     ) -> types.OptimizationsResponse:
         """Get progress of ongoing and completed optimizations for a collection.
 
         Args:
             collection_name: Name of the collection
-            completed_limit: Maximum number of completed optimizations to return
+            completed_limit: Maximum number of completed optimizations to return.
+                Implies `"completed"` in `with_`
+            with_: Optional field or fields to include in the response:
+                `"queued"` - estimated queue of pending optimizations,
+                `"completed"` - completed optimizations,
+                `"idle_segments"` - segments that don't require optimization
 
         Returns:
             types.OptimizationsResponse: Optimizations progress for the collection
@@ -2823,6 +2699,7 @@ class QdrantClient(QdrantFastembedMixin):
         return self._client.get_optimizations(
             collection_name=collection_name,
             completed_limit=completed_limit,
+            with_=with_,
             **kwargs,
         )
 

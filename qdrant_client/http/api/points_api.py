@@ -310,6 +310,7 @@ class _PointsApi:
         collection_name: str,
         id: m.ExtendedPointId,
         consistency: m.ReadConsistency = None,
+        timeout: int = None,
     ):
         """
         Retrieve full information of single point by id
@@ -322,6 +323,8 @@ class _PointsApi:
         query_params = {}
         if consistency is not None:
             query_params["consistency"] = str(consistency)
+        if timeout is not None:
+            query_params["timeout"] = str(timeout)
 
         headers = {}
         return self.api_client.request(
@@ -432,43 +435,6 @@ class _PointsApi:
             type_=m.InlineResponse20019,
             method="POST",
             url="/collections/{collection_name}/points/scroll",
-            headers=headers if headers else None,
-            path_params=path_params,
-            params=query_params,
-            content=body,
-        )
-
-    def _build_for_export_payload_points(
-        self,
-        collection_name: str,
-        encrypted_payload: m.EncryptedPayloadReadMode,
-        consistency: m.ReadConsistency = None,
-        timeout: int = None,
-        scroll_request: m.ScrollRequest = None,
-    ):
-        """
-        qdrant-sec audited payload export with an explicit encrypted payload read policy
-        """
-        path_params = {
-            "collection_name": str(collection_name),
-        }
-
-        query_params = {
-            "encrypted_payload": str(encrypted_payload),
-        }
-        if consistency is not None:
-            query_params["consistency"] = str(consistency)
-        if timeout is not None:
-            query_params["timeout"] = str(timeout)
-
-        headers = {}
-        body = jsonable_encoder(scroll_request)
-        if "Content-Type" not in headers:
-            headers["Content-Type"] = "application/json"
-        return self.api_client.request(
-            type_=m.PayloadExportResponse,
-            method="POST",
-            url="/collections/{collection_name}/points/export",
             headers=headers if headers else None,
             path_params=path_params,
             params=query_params,
@@ -722,6 +688,7 @@ class AsyncPointsApi(_PointsApi):
         collection_name: str,
         id: m.ExtendedPointId,
         consistency: m.ReadConsistency = None,
+        timeout: int = None,
     ) -> m.InlineResponse20016:
         """
         Retrieve full information of single point by id
@@ -730,6 +697,7 @@ class AsyncPointsApi(_PointsApi):
             collection_name=collection_name,
             id=id,
             consistency=consistency,
+            timeout=timeout,
         )
 
     async def get_points(
@@ -780,25 +748,6 @@ class AsyncPointsApi(_PointsApi):
         """
         return await self._build_for_scroll_points(
             collection_name=collection_name,
-            consistency=consistency,
-            timeout=timeout,
-            scroll_request=scroll_request,
-        )
-
-    async def export_payload_points(
-        self,
-        collection_name: str,
-        encrypted_payload: m.EncryptedPayloadReadMode,
-        consistency: m.ReadConsistency = None,
-        timeout: int = None,
-        scroll_request: m.ScrollRequest = None,
-    ) -> m.PayloadExportResponse:
-        """
-        qdrant-sec audited payload export with an explicit encrypted payload read policy
-        """
-        return await self._build_for_export_payload_points(
-            collection_name=collection_name,
-            encrypted_payload=encrypted_payload,
             consistency=consistency,
             timeout=timeout,
             scroll_request=scroll_request,
@@ -997,6 +946,7 @@ class SyncPointsApi(_PointsApi):
         collection_name: str,
         id: m.ExtendedPointId,
         consistency: m.ReadConsistency = None,
+        timeout: int = None,
     ) -> m.InlineResponse20016:
         """
         Retrieve full information of single point by id
@@ -1005,6 +955,7 @@ class SyncPointsApi(_PointsApi):
             collection_name=collection_name,
             id=id,
             consistency=consistency,
+            timeout=timeout,
         )
 
     def get_points(
@@ -1055,25 +1006,6 @@ class SyncPointsApi(_PointsApi):
         """
         return self._build_for_scroll_points(
             collection_name=collection_name,
-            consistency=consistency,
-            timeout=timeout,
-            scroll_request=scroll_request,
-        )
-
-    def export_payload_points(
-        self,
-        collection_name: str,
-        encrypted_payload: m.EncryptedPayloadReadMode,
-        consistency: m.ReadConsistency = None,
-        timeout: int = None,
-        scroll_request: m.ScrollRequest = None,
-    ) -> m.PayloadExportResponse:
-        """
-        qdrant-sec audited payload export with an explicit encrypted payload read policy
-        """
-        return self._build_for_export_payload_points(
-            collection_name=collection_name,
-            encrypted_payload=encrypted_payload,
             consistency=consistency,
             timeout=timeout,
             scroll_request=scroll_request,
